@@ -1,0 +1,34 @@
+---
+source: tests/snapshots.rs
+expression: "frame(&conflicts_repo(\"conflicts-wide\"), &[\"--branch\", \"--fetch\"], \"\",\n\"140x10\")"
+---
+  ↑  ↓  │  ← 1/2 files →  │ Difference 1 of 1         base ea1e770 (origin/main @ d1c5a26)   ! merging origin/main would conflict in 1 file
+ Changes  2 files             │ base ea1e770 (origin/main @ d1c5a26)  a.txt            ▎Working tree          ! conflicts with origin/main
+   a.txt !                    │ one                                              1        1  one
+   b.txt                      │ two                                              2        2  mine
+                              │ three                                            3        3  three                                         ▐
+                              │                                                                                                            ▐
+                              │                                                                                                            ▐
+                              │
+                              │
+ Fetched origin/main: the base is the same, merging it would conflict in 1 file
+--- backgrounds
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+ccccccccccccccccccccccccccccccdccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbc
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeedddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaadghhhgggggggggggggggggggggggggggggggggggggggggggggggggggggggggghhhhggggggggggggggggggggggggggggggggggggggggggf
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+--- legend
+a #2b2d30
+b #db5c5c
+c #26282c
+d #1e1f22
+e #43454a
+f #3d3f43
+g #273a52
+h #3a5679

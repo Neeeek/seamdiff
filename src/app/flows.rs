@@ -426,3 +426,42 @@ fn what_a_reload_says() {
     app.reload().unwrap();
     assert_eq!(app.flash.as_deref(), Some("Reloaded: still no changes"));
 }
+
+/// A trial merge names the files that would conflict, and none where the
+/// merge is clean.
+#[test]
+fn trial_merge_conflicts() {
+    let dir = repo(&[("a.txt", "one\ntwo\n"), ("b.txt", "b\n")]);
+    git(&dir, &["switch", "-q", "-c", "feat"]);
+    fs::write(dir.join("a.txt"), "one\nmine\n").unwrap();
+    git(&dir, &["commit", "-q", "-am", "Mine"]);
+    git(&dir, &["switch", "-q", "main"]);
+    fs::write(dir.join("a.txt"), "one\ntheirs\n").unwrap();
+    git(&dir, &["commit", "-q", "-am", "Theirs"]);
+    git(&dir, &["branch", "clean", "feat"]);
+    git(&dir, &["switch", "-q", "feat"]);
+    let repo = Repo::discover(&dir).unwrap();
+    assert_eq!(repo.conflicts("main"), Some(vec!["a.txt".to_string()]));
+    assert_eq!(repo.conflicts("clean"), Some(Vec::new()));
+    assert_eq!(repo.conflicts("no-such-branch"), None);
+}
+
+/// The file on screen that would conflict says why in the status bar.
+#[test]
+fn the_status_bar_says_why() {
+    let dir = repo(&[("a.txt", "a\n"), ("b.txt", "b\n")]);
+    fs::write(dir.join("a.txt"), "b\n").unwrap();
+    fs::write(dir.join("b.txt"), "c\n").unwrap();
+    let (mut app, _rx) = review(&dir);
+    app.conflicts = Some(super::Conflicts {
+        base: "origin/main".into(),
+        files: ["a.txt".to_string()].into(),
+    });
+    app.flash = None;
+    let frame = draw(&mut app);
+    assert!(
+        frame.contains("also changed in origin/main: merging would conflict"),
+        "{frame}"
+    );
+    assert!(frame.contains("a.txt !"), "{frame}");
+}

@@ -39,6 +39,15 @@ pub struct Grep {
     pub warning: Option<String>,
 }
 
+/// What a fetch of the base brought: the ref fetched, such as
+/// `origin/main`, and the files a merge with it would conflict in (`None`
+/// where git cannot tell).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Fetched {
+    pub base: String,
+    pub conflicts: Option<Vec<String>>,
+}
+
 /// How long `--fetch` waits for the remote.
 const FETCH_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -314,6 +323,51 @@ impl Repo {
     /// no prompts. It has no terminal either (a new session), so ssh or a
     /// credential helper cannot ask for a password over the viewer's screen;
     /// keys from an agent and stored credentials still work.
+    /// Fetches the base, then tries a merge with it (`conflicts`).
+    pub fn fetch_and_try_merge(&self) -> std::result::Result<Fetched, String> {
+        let base = self.fetch_base()?;
+        let conflicts = self.conflicts(&format!("refs/remotes/{base}"));
+        Ok(Fetched { base, conflicts })
+    }
+
+    /// The files a merge of `HEAD` with `base` would conflict in, by a trial
+    /// merge (`git merge-tree`, git 2.38 or later). It touches no branch,
+    /// index or file; it only adds the merged versions to the object store,
+    /// as a fetch adds what it brings. `None` where git cannot tell (an older
+    /// git, no commit yet).
+    pub fn conflicts(&self, base: &str) -> Option<Vec<String>> {
+        let out = git_cmd(&self.root)
+            .args([
+                "merge-tree",
+                "--write-tree",
+                "--name-only",
+                "--no-messages",
+                "-z",
+            ])
+            .args(["HEAD", base])
+            .stderr(Stdio::null())
+            .output()
+            .ok()?;
+        // 0: it merges cleanly, 1: with conflicts.
+        if !matches!(out.status.code(), Some(0 | 1)) {
+            return None;
+        }
+        // The merged tree, then the conflicted paths. Without the tree it is
+        // git saying it could not merge at all (1 too).
+        let mut parts = out.stdout.split(|&b| b == 0);
+        let tree = parts.next().unwrap_or_default();
+        if tree.is_empty() || !tree.iter().all(u8::is_ascii_hexdigit) {
+            return None;
+        }
+        let mut files: Vec<String> = parts
+            .filter(|p| !p.is_empty())
+            .map(|p| String::from_utf8_lossy(p).into_owned())
+            .collect();
+        files.sort();
+        files.dedup();
+        Some(files)
+    }
+
     pub fn fetch_base(&self) -> std::result::Result<String, String> {
         let (ok, _, _) = self
             .run(&["remote", "get-url", "origin"])

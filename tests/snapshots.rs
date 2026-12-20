@@ -248,6 +248,56 @@ fn unchanged_binary_file() {
     insta::assert_snapshot!(frame(&dir, &[], "a k", "100x8"));
 }
 
+/// A branch whose base moved on in origin since it began: someone pushed
+/// a change to the same line of `a.txt`. The review fetches it, and a merge
+/// would conflict in `a.txt` (not in `b.txt`).
+fn conflicts_repo(name: &str) -> PathBuf {
+    {
+        let top = root().join(name);
+        let origin = top.join("origin.git");
+        let work = top.join("work");
+        let other = top.join("other");
+        fs::create_dir_all(&top).unwrap();
+        git(&top, &["init", "-q", "--bare", "-b", "main", "origin.git"]);
+        git(&top, &["clone", "-q", origin.to_str().unwrap(), "work"]);
+        write(&work, "a.txt", "one\ntwo\nthree\n");
+        write(&work, "b.txt", "left alone\n");
+        git(&work, &["add", "-A"]);
+        git(&work, &["commit", "-q", "-m", "Start"]);
+        git(&work, &["push", "-q", "origin", "main"]);
+        git(&work, &["remote", "set-head", "origin", "main"]);
+        git(&work, &["switch", "-q", "-c", "feat"]);
+        write(&work, "a.txt", "one\nmine\nthree\n");
+        write(&work, "b.txt", "changed here\n");
+        git(&work, &["commit", "-q", "-am", "Mine"]);
+        git(&top, &["clone", "-q", origin.to_str().unwrap(), "other"]);
+        write(&other, "a.txt", "one\ntheirs\nthree\n");
+        git(&other, &["commit", "-q", "-am", "Theirs"]);
+        git(&other, &["push", "-q", "origin", "main"]);
+        work
+    }
+}
+
+#[test]
+fn conflicts_after_fetch() {
+    insta::assert_snapshot!(frame(
+        &conflicts_repo("conflicts-wide"),
+        &["--branch", "--fetch"],
+        "",
+        "140x10"
+    ));
+}
+
+#[test]
+fn conflicts_on_a_narrow_screen() {
+    insta::assert_snapshot!(frame(
+        &conflicts_repo("conflicts-narrow"),
+        &["--branch", "--fetch"],
+        "",
+        "90x10"
+    ));
+}
+
 /// A project with folders that hold no changes: its tree is app, main.ts,
 /// lib (closed), README.md; lib holds format (closed) and money.ts.
 fn folders_frame(keys: &str) -> String {

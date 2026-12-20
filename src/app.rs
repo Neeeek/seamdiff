@@ -33,9 +33,18 @@ pub enum Msg {
     /// the repository list may still have had some under way.
     Highlight(u64, highlight::Done),
     /// A `--fetch` finished: the ref it updated, or why it could not.
-    Fetched(u64, Result<String, String>),
+    Fetched(u64, Result<git::Fetched, String>),
     /// A text search finished: the review, the search, what it found.
     Grepped(u64, u64, Result<git::Grep, String>),
+}
+
+/// What a trial merge with the base fetched found.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Conflicts {
+    /// The base, such as `origin/main`.
+    pub base: String,
+    /// The files that would conflict; none where it merges cleanly.
+    pub files: HashSet<String>,
 }
 
 /// Fetching the base of a `--branch` review from origin.
@@ -288,6 +297,8 @@ pub struct App {
     /// A `--branch` review: its base can be fetched (`F`).
     pub branch: bool,
     pub fetch: Fetch,
+    /// What the trial merge after the last fetch found.
+    pub conflicts: Option<Conflicts>,
     msgs: Sender<Msg>,
 }
 
@@ -369,6 +380,7 @@ impl App {
             dragging_scrollbar: false,
             branch: false,
             fetch: Fetch::Idle,
+            conflicts: None,
             msgs,
         };
         if app.changed <= 1 {
@@ -607,6 +619,14 @@ impl App {
         Ok(())
     }
 
+    /// The base `path` would conflict with in a merge, if it would.
+    pub fn conflict_base(&self, path: &str) -> Option<&str> {
+        self.conflicts
+            .as_ref()
+            .filter(|c| c.files.contains(path))
+            .map(|c| c.base.as_str())
+    }
+
     /// Whether the files are in a repository (not `--files`).
     pub fn in_repo(&self) -> bool {
         self.repo.is_some()
@@ -681,17 +701,23 @@ impl App {
         let tx = self.msgs.clone();
         let id = self.id;
         thread::spawn(move || {
-            let _ = tx.send(Msg::Fetched(id, repo.fetch_base()));
+            let _ = tx.send(Msg::Fetched(id, repo.fetch_and_try_merge()));
         });
     }
 
     /// After a fetch: the base may have moved, so the comparison is worked
     /// out again, and reloaded if it changed.
-    pub fn apply_fetch(&mut self, result: Result<String, String>) {
+    pub fn apply_fetch(&mut self, result: Result<git::Fetched, String>) {
         let fetched = match result {
-            Ok(r) => {
+            Ok(f) => {
                 self.fetch = Fetch::Idle;
-                Some(r)
+                // After a failed fetch the last answer stays, as the base
+                // does.
+                self.conflicts = f.conflicts.map(|files| Conflicts {
+                    base: f.base.clone(),
+                    files: files.into_iter().collect(),
+                });
+                Some(f.base)
             }
             Err(e) => {
                 self.fetch = Fetch::Failed(e);
@@ -717,8 +743,22 @@ impl App {
                 let msg = format!("Fetch failed, the base is local: {e}");
                 self.say_for(msg, Duration::from_secs(8));
             }
-            (_, Some(r)) if moved => self.say(format!("Fetched {r}: new base")),
-            (_, Some(r)) => self.say(format!("Fetched {r}: the base is the same")),
+            (_, Some(r)) => {
+                let mut msg = if moved {
+                    format!("Fetched {r}: new base")
+                } else {
+                    format!("Fetched {r}: the base is the same")
+                };
+                match self.conflicts.as_ref().map(|c| c.files.len()) {
+                    Some(0) => msg += ", it merges without conflicts",
+                    Some(n) => {
+                        msg +=
+                            &format!(", merging it would conflict in {}", crate::render::files(n))
+                    }
+                    None => {}
+                }
+                self.say_for(msg, Duration::from_secs(6));
+            }
             _ => {}
         }
     }

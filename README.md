@@ -174,6 +174,15 @@ in the status bar. `F` fetches again and reloads. The fetch updates only
 origin's copy of that branch (`refs/remotes/origin/main`); see
 [Safety](#safety) for what else it does not do.
 
+After a fetch, the review also tries a merge of your branch with the fresh
+base, without touching anything (git 2.38 or later), so you learn of
+conflicts before the pull request does. Where some file would conflict, the
+toolbar says so on red (`! merging origin/main would conflict in 2 files`),
+the files are red with `!` in the tree, and the file on screen has
+`! conflicts with origin/main` in its header and why in the status bar. Only
+commits count: changes not committed yet are not part of the trial. The
+lines themselves are not marked; the merge shows them.
+
 ### Another repository, from scripts and keys
 
 `seamdiff open-pane` is what the actions run, and you can run it yourself with
@@ -397,7 +406,9 @@ came from somewhere else.
 - Nothing goes over the network and nothing is written to the repository,
   except with `--fetch` (or `fetch=true`, or `F`): then git fetches the default
   branch from origin into `refs/remotes/origin/<branch>`, and nothing else
-  (no tags, no submodules, no `FETCH_HEAD`). The repository's hooks do not
+  (no tags, no submodules, no `FETCH_HEAD`). After it, a trial merge
+  (`git merge-tree`) adds the merged versions to the object store, where git
+  cleans them up in time; it changes no branch, index or file. The repository's hooks do not
   run, `ext::` transports are refused, git never prompts, and it has no
   terminal, so ssh and credential helpers cannot ask for a password over the
   review; keys in an agent and stored credentials still work. The fetch gives
