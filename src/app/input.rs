@@ -80,7 +80,7 @@ impl App {
 
     /// `F`: a `--branch` review reloads and fetches its base.
     fn reload_and_fetch(&mut self) {
-        if self.branch
+        if self.repo.is_some()
             && let Err(e) = self.reload()
         {
             self.say(e.to_string());

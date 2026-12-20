@@ -58,8 +58,9 @@ Usage:
 
 Options:
   -C <dir>            run in <dir> instead of the current directory
-  --fetch             with --branch: fetch the default branch from origin first
-                      (in the background; the local base until it is done)
+  --fetch             fetch the default branch from origin first and tell which
+                      files would conflict with it (in the background; with
+                      --branch the local base until it is done)
   -w                  ignore whitespace
   --snapshot <file>   render one frame to .svg, .png, .txt or .cells (text and
                       a map of the backgrounds, for tests) and exit
@@ -130,8 +131,8 @@ fn parse(args: Vec<String>) -> Result<Opts> {
             _ => o.revs.push(a),
         }
     }
-    if o.fetch && !o.branch {
-        bail!("--fetch goes with --branch");
+    if o.fetch && o.files.is_some() {
+        bail!("--fetch needs a git repository, not --files");
     }
     let modes = [
         (o.staged, "--staged"),

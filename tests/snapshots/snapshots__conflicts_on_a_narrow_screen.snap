@@ -11,7 +11,7 @@ expression: "frame(&conflicts_repo(\"conflicts-narrow\"), &[\"--branch\", \"--fe
                         │                                                                ▐
                         │
                         │
- Fetched origin/main: the base is the same, merging it would conflict in 1 file
+ Fetched origin/main: the base is the same, merging it would conflict in a.txt
 --- backgrounds
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbb
 ccccccccccccccccccccccccdccccccccccccccccccccccccccccccccccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbc

@@ -17,7 +17,7 @@ expression: "frame(shop(), & [], \"? G\", \"100x24\")"
           │   Esc  Ctrl+G              close the window                                  │
           │ Review                                                                       │
           │   r  F5                    reload the changes                                │
-          │   F  Shift+F5              fetch the base from origin, reload (--branch)     │
+          │   F  Shift+F5              fetch main, check for conflicts, reload           │
           │   b  Backspace             back to the repository list it came from          │
           │   q  Esc                   close                                             │
           │ Mouse                                                                        │

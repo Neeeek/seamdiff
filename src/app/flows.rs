@@ -465,3 +465,29 @@ fn the_status_bar_says_why() {
     );
     assert!(frame.contains("a.txt !"), "{frame}");
 }
+
+#[test]
+fn the_fetch_message_names_the_files() {
+    let set = |names: &[&str]| names.iter().map(|n| n.to_string()).collect();
+    assert_eq!(
+        super::conflicts_said(&set(&[])),
+        ", it merges without conflicts"
+    );
+    assert_eq!(
+        super::conflicts_said(&set(&["b.ts", "a.ts"])),
+        ", merging it would conflict in a.ts, b.ts"
+    );
+    assert_eq!(
+        super::conflicts_said(&set(&["d", "c", "b", "a"])),
+        ", merging it would conflict in a, b and 2 more"
+    );
+}
+
+#[test]
+fn f_needs_a_repository() {
+    let dir = repo(&[("a.txt", "a\n")]);
+    let (mut app, _rx) = review(&dir);
+    app.repo = None;
+    app.start_fetch();
+    assert_eq!(app.flash.as_deref(), Some("F needs a git repository"));
+}

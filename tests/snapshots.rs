@@ -298,6 +298,27 @@ fn conflicts_on_a_narrow_screen() {
     ));
 }
 
+/// A plain review (HEAD ↔ working tree) checks for conflicts too: the
+/// file that would conflict is committed, so not in the tree, and the
+/// message after the fetch names it.
+#[test]
+fn conflicts_in_a_plain_review() {
+    let dir = conflicts_repo("conflicts-plain");
+    fs::write(dir.join("b.txt"), "b changed again\n").unwrap();
+    insta::assert_snapshot!(frame(&dir, &["--fetch"], "", "140x10"));
+}
+
+/// F fetches in a plain review as well.
+#[test]
+fn f_fetches_in_a_plain_review() {
+    insta::assert_snapshot!(frame(
+        &conflicts_repo("conflicts-plain-f"),
+        &[],
+        "F",
+        "140x10"
+    ));
+}
+
 /// A project with folders that hold no changes: its tree is app, main.ts,
 /// lib (closed), README.md; lib holds format (closed) and money.ts.
 fn folders_frame(keys: &str) -> String {

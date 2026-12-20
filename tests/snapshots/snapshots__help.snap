@@ -19,7 +19,7 @@ expression: "frame(shop(), & [], \"?\", \"160x40\")"
   │   j k  ↑ ↓                 line                                               Esc  Ctrl+G              close the window                                  │
   │   Space  PgDn  PgUp        page                                             Review                                                                       │
   │   d u  Ctrl+D  Ctrl+U      half a page                                        r  F5                    reload the changes                                │
-  │   g G  Home End            top / bottom                                       F  Shift+F5              fetch the base from origin, reload (--branch)     │
+  │   g G  Home End            top / bottom                                       F  Shift+F5              fetch main, check for conflicts, reload           │
   │   h l  ← →  0              sideways, back to column 0                         b  Backspace             back to the repository list it came from          │
   │   s                        keyboard drives the other editor                   q  Esc                   close                                             │
   │ File tree                                                                   Mouse                                                                        │
