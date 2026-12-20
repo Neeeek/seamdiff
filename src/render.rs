@@ -246,6 +246,30 @@ fn draw_toolbar(app: &mut App, buf: &mut Buffer) {
         Fetch::Idle => {}
     }
     let notes_only = notes.trim_start().to_string();
+    // Conflicts with the base: a red label at the right end, there as long
+    // as they are, the last thing a narrow toolbar loses.
+    let mut max = max;
+    if let Some(c) = app.conflicts.as_ref().filter(|c| !c.files.is_empty()) {
+        let n = c.files.len();
+        let full = format!(" ! merging {} would conflict in {} ", c.base, files(n));
+        let short = format!(
+            " ! {} ",
+            if n == 1 {
+                "1 conflict".to_string()
+            } else {
+                format!("{n} conflicts")
+            }
+        );
+        let label = [full, short]
+            .into_iter()
+            .find(|l| max.saturating_sub(width(l) as u16 + 1) > x + 2);
+        if let Some(l) = label {
+            let w = width(&l) as u16;
+            let lx = max - w;
+            text(buf, lx, y, w, &l, conflict_label());
+            max = lx.saturating_sub(1);
+        }
+    }
     for right in [
         format!("{compared}{notes}   ?  help "),
         format!("{compared}{notes} "),
@@ -290,8 +314,16 @@ fn draw_status(app: &App, buf: &mut Buffer) {
         }
     };
 
+    // Why the file on screen is marked red: after its path, while there is
+    // no message.
+    let why = app
+        .file()
+        .and_then(|f| app.conflict_base(&f.path))
+        .filter(|_| app.flash.is_none())
+        .map(|base| format!("   also changed in {base}: merging would conflict"));
     // Right: the hints, unless the screen is too narrow for them, or a
-    // message needs the room for the moment it is shown.
+    // message needs the room for the moment it is shown, or why the file
+    // would conflict.
     let hints_text = if app.from_list {
         HINTS_FROM_LIST
     } else {
@@ -299,7 +331,8 @@ fn draw_status(app: &App, buf: &mut Buffer) {
     };
     let hw = width(hints_text) as u16;
     let room = r.width.saturating_sub(hw + 2);
-    let hints = r.width > hw + 30 && (app.flash.is_none() || width(&left) as u16 <= room);
+    let hints =
+        r.width > hw + 30 && why.is_none() && (app.flash.is_none() || width(&left) as u16 <= room);
     let mut left_max = max;
     if hints {
         text(
@@ -312,12 +345,28 @@ fn draw_status(app: &App, buf: &mut Buffer) {
         );
         left_max = room;
     }
+    let why_w = why.as_ref().map_or(0, |w| width(w) as u16);
+    let path_max = if why_w > 0 && left_max > why_w + 20 {
+        left_max - why_w
+    } else {
+        left_max
+    };
     let shown = if app.flash.is_some() {
         left
     } else {
-        truncate_left(&left, left_max as usize)
+        truncate_left(&left, path_max as usize)
     };
-    text(buf, r.x + 1, r.y, left_max, &shown, left_style);
+    let x = text(buf, r.x + 1, r.y, path_max, &shown, left_style);
+    if let Some(why) = why.filter(|_| path_max < left_max) {
+        text(
+            buf,
+            x,
+            r.y,
+            (r.x + 1 + left_max).saturating_sub(x),
+            &why,
+            Style::new().fg(LABEL_DELETED).bg(PANEL_BG),
+        );
+    }
 }
 
 const HELP: &[(&str, &str)] = &[
@@ -586,14 +635,36 @@ fn draw_tree(app: &mut App, buf: &mut Buffer) {
             }
             Some(leaf) => {
                 x += 2;
-                let file = app.file_at(app.leaf_path(leaf));
+                let path = app.leaf_path(leaf);
+                let file = app.file_at(path);
                 let status = file.map_or(FileStatus::Unchanged, |f| f.status);
+                let conflict = app.conflict_base(path).is_some();
                 let mut style = Style::new().fg(status_color(status)).bg(bg);
                 if status == FileStatus::Deleted {
                     style = style.add_modifier(Modifier::CROSSED_OUT);
                 }
-                let name = truncate_right(&node.name, max.saturating_sub(x) as usize);
+                // A merge with the base would conflict here: red, and `!`
+                // after the name, which keeps its room.
+                let mark_w = if conflict { 2 } else { 0 };
+                if conflict {
+                    style = style.fg(LABEL_DELETED);
+                }
+                let room = max.saturating_sub(x + mark_w) as usize;
+                let name = truncate_right(&node.name, room);
                 x = text(buf, x, y, max.saturating_sub(x), &name, style);
+                if conflict {
+                    x = text(
+                        buf,
+                        x,
+                        y,
+                        max.saturating_sub(x),
+                        " !",
+                        Style::new()
+                            .fg(LABEL_DELETED)
+                            .bg(bg)
+                            .add_modifier(Modifier::BOLD),
+                    );
+                }
                 if let Some(f) = file
                     && f.status == FileStatus::Renamed
                     && f.old_path != f.path
@@ -639,8 +710,30 @@ fn draw_headers(app: &App, buf: &mut Buffer) {
         return draw_plain_header(app, buf, f);
     }
     if let Some(side) = app.single() {
-        return draw_single_header(app, buf, f, side);
+        draw_single_header(app, buf, f, side);
+    } else {
+        draw_pair_header(app, buf, f, left, right);
     }
+    // A merge with the base would conflict in this file: said at the right
+    // end of the header, over what is there.
+    if let Some(base) = app.conflict_base(&f.path) {
+        let end = g.scrollbar.x;
+        for label in [
+            format!(" ! conflicts with {base} "),
+            " ! conflict ".to_string(),
+        ] {
+            let w = width(&label) as u16;
+            if end.saturating_sub(w) > g.right_nums.x.min(g.left_code.x) + 20 {
+                text(buf, end - w, y, w, &label, conflict_label());
+                break;
+            }
+        }
+    }
+}
+
+/// The headers of a file shown in both editors.
+fn draw_pair_header(app: &App, buf: &mut Buffer, f: &ChangedFile, left: Rect, right: Rect) {
+    let y = left.y;
     let focus_mark = |side: Side| app.focus == Focus::Diff && app.kb_side == side;
     for (r, side, label, path, missing) in [
         (
@@ -1081,6 +1174,14 @@ fn place(
                 .set_style(style);
         }
     }
+}
+
+/// The style of what says a merge with the base would conflict.
+fn conflict_label() -> Style {
+    Style::new()
+        .fg(LABEL_FG)
+        .bg(LABEL_DELETED)
+        .add_modifier(Modifier::BOLD)
 }
 
 /// "1 file", "2 files".

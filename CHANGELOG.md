@@ -6,6 +6,14 @@ Notable changes to SeamDiff. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- After a fetch of the base (`--branch --fetch`, `F`, `Shift+F5`), a trial
+  merge tells which files would conflict with it: a red label in the
+  toolbar, the files red with `!` in the tree, a label in the file's header
+  and why in the status bar. It needs git 2.38 or later and touches no
+  branch, index or file.
+
 ## [0.8.1] - 2026-12-20
 
 ### Fixed
