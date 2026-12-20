@@ -1,8 +1,12 @@
 //! Viewer state: the file list, the loaded comparison, scrolling and input.
 
 mod input;
+mod project;
 
-use std::collections::HashMap;
+use project::Project;
+pub use project::TreeMode;
+
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
 use std::thread;
@@ -12,7 +16,7 @@ use anyhow::Result;
 use ratatui::crossterm::event::Event;
 use ratatui::layout::{Position, Rect};
 
-use crate::git::{self, ChangedFile, Content, Repo, Source, Spec};
+use crate::git::{self, ChangedFile, Content, FileStatus, Repo, Source, Spec};
 use crate::highlight::{self, Highlighted};
 use crate::model::{Block, LineMap, Side, compute_blocks};
 use crate::tree::{Tree, TreePane};
@@ -54,6 +58,8 @@ pub struct FileView {
     /// Highlighting jobs sent for this file and not answered yet.
     pub hl_pending: u8,
     ignore_ws: bool,
+    /// An unchanged file, shown to be read: nothing to compare.
+    pub plain: bool,
 }
 
 impl FileView {
@@ -79,7 +85,7 @@ impl FileView {
     }
 
     fn rebuild(&mut self, ignore_ws: bool) {
-        let comparable = self.left_note.is_none() && self.right_note.is_none();
+        let comparable = !self.plain && self.left_note.is_none() && self.right_note.is_none();
         self.blocks = if comparable {
             compute_blocks(&self.left, &self.right, ignore_ws)
         } else {
@@ -206,8 +212,17 @@ pub struct App {
     pub files: Vec<ChangedFile>,
     /// The tree of the changed files.
     pub changes: TreePane,
-    /// How many of `files` came from the list of changes.
+    /// How many of `files` came from the list of changes; the others were
+    /// opened from the project tree.
     pub changed: usize,
+    /// The index in `files` of each path.
+    by_path: HashMap<String, usize>,
+    /// Which tree the side panel shows.
+    pub mode: TreeMode,
+    /// Every file of the project, listed the first time it is needed.
+    pub project: Option<Project>,
+    /// Unchanged files opened, the latest last.
+    recent_plain: VecDeque<usize>,
     pub current: Option<usize>,
     views: HashMap<usize, FileView>,
     pub focus: Focus,
@@ -240,6 +255,14 @@ pub struct App {
     pub branch: bool,
     pub fetch: Fetch,
     msgs: Sender<Msg>,
+}
+
+fn index_paths(files: &[ChangedFile]) -> HashMap<String, usize> {
+    files
+        .iter()
+        .enumerate()
+        .map(|(i, f)| (f.path.clone(), i))
+        .collect()
 }
 
 pub fn digits(n: usize) -> u16 {
@@ -275,12 +298,17 @@ impl App {
     ) -> App {
         let changes = TreePane::new(Tree::build(&files));
         let changed = files.len();
+        let by_path = index_paths(&files);
         let mut app = App {
             repo,
             spec,
             files,
             changes,
             changed,
+            by_path,
+            mode: TreeMode::Changes,
+            project: None,
+            recent_plain: VecDeque::new(),
             current: None,
             views: HashMap::new(),
             focus: Focus::Diff,
@@ -411,6 +439,7 @@ impl App {
             hl_r: None,
             hl_pending: 0,
             ignore_ws: self.ignore_ws,
+            plain: f.status == FileStatus::Unchanged,
         };
         v.rebuild(self.ignore_ws);
         for (side, lines, path) in [
@@ -461,10 +490,7 @@ impl App {
             v.rebuild(ws);
         }
         self.current = Some(idx);
-        if let Some(row) = self.pane_mut().tree.reveal(idx) {
-            self.pane_mut().sel = row;
-            self.keep_tree_selection_visible();
-        }
+        self.reveal_current();
         self.relayout();
         self.hscroll = 0;
         self.master = self.single().unwrap_or(Side::Right);
@@ -484,22 +510,32 @@ impl App {
         let (master, top) = (self.master, self.top);
         self.generation += 1;
         self.views.clear();
+        self.recent_plain.clear();
         self.files = files;
         self.changed = self.files.len();
+        self.by_path = index_paths(&self.files);
         self.changes = TreePane {
             tree: Tree::build(&self.files),
             ..std::mem::take(&mut self.changes)
         };
+        self.reload_project();
         self.current = None;
-        let kept = keep.and_then(|p| self.files.iter().position(|f| f.path == p));
-        if let Some(idx) = kept.or_else(|| self.changes.tree.order.first().copied()) {
-            self.open(idx);
-            if kept.is_some() {
-                // Same file as before: stay where the reader was.
-                self.master = master;
-                self.top = top.clamp(0, self.max_top(master));
-                self.nav = None;
-            }
+        // The same file, changed or not, if it is still there.
+        let kept = keep.filter(|p| {
+            self.by_path.contains_key(p)
+                || self
+                    .project
+                    .as_ref()
+                    .is_some_and(|pr| pr.paths.binary_search(p).is_ok())
+        });
+        if let Some(p) = &kept {
+            self.open_path(p);
+            // Stay where the reader was.
+            self.master = master;
+            self.top = top.clamp(0, self.max_top(master));
+            self.nav = None;
+        } else if let Some(&first) = self.changes.tree.order.first() {
+            self.open(first);
         }
         self.say(format!("Reloaded: {} changed files", self.changed));
         Ok(())
@@ -767,9 +803,14 @@ impl App {
             .current
             .and_then(|c| order.iter().position(|&f| f == c));
         let n = order.len() as isize;
-        let next = match pos {
-            Some(p) => p as isize + dir,
-            None => 0,
+        let next = match (pos, self.file()) {
+            (Some(p), _) => p as isize + dir,
+            // From an unchanged file: the nearest change in the tree.
+            (None, Some(f)) if f.status == FileStatus::Unchanged => self
+                .changed_near(&f.path, dir)
+                .and_then(|i| order.iter().position(|&o| o == i))
+                .map_or(if dir > 0 { n } else { -1 }, |p| p as isize),
+            (None, _) => 0,
         };
         if !(0..n).contains(&next) {
             self.say(if dir > 0 {
@@ -795,11 +836,17 @@ impl App {
 
     /// The tree in the side panel.
     pub fn pane(&self) -> &TreePane {
-        &self.changes
+        match (&self.mode, &self.project) {
+            (TreeMode::Project, Some(p)) => &p.pane,
+            _ => &self.changes,
+        }
     }
 
     pub fn pane_mut(&mut self) -> &mut TreePane {
-        &mut self.changes
+        match (&self.mode, &mut self.project) {
+            (TreeMode::Project, Some(p)) => &mut p.pane,
+            _ => &mut self.changes,
+        }
     }
 
     pub fn keep_tree_selection_visible(&mut self) {
@@ -816,10 +863,8 @@ impl App {
         let id = pane.tree.rows[pane.sel];
         let file = pane.tree.nodes[id].file;
         self.keep_tree_selection_visible();
-        if let Some(f) = file
-            && self.current != Some(f)
-        {
-            self.open(f);
+        if let Some(leaf) = file {
+            self.open_leaf(leaf);
         }
     }
 }
@@ -896,6 +941,7 @@ mod tests {
                 hl_r: None,
                 hl_pending: 0,
                 ignore_ws: false,
+                plain: false,
             };
             v.rebuild(false);
             app.views.insert(0, v);

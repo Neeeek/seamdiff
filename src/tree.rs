@@ -1,19 +1,26 @@
-//! The changed-files tree. Directories that hold a single directory are
-//! joined into one row (`src/main/java`) to keep deep paths short.
+//! The file trees: of the changed files, and of the whole project.
+//! Directories that hold a single directory are joined into one row
+//! (`src/main/java`) to keep deep paths short.
 
-use std::collections::BTreeMap;
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, HashSet};
 
 use crate::git::ChangedFile;
 
 #[derive(Debug)]
 pub struct Node {
     pub name: String,
+    /// The whole path from the root, for a folder the last one joined.
+    pub path: String,
     pub depth: usize,
     pub parent: Option<usize>,
     pub children: Vec<usize>,
     /// Index into the file list for leaves.
     pub file: Option<usize>,
     pub expanded: bool,
+    /// A folder with something in it to point out (changes, in the
+    /// project tree).
+    pub marked: bool,
 }
 
 #[derive(Debug, Default)]
@@ -79,6 +86,36 @@ impl TreePane {
     }
 }
 
+struct Rule<'a> {
+    marked: &'a dyn Fn(&str) -> bool,
+    open: &'a dyn Fn(&str, bool) -> bool,
+}
+
+/// Which of two paths a tree shows first: on each level folders before
+/// files, then by name as `sort_key` orders them.
+pub fn tree_order(a: &str, b: &str) -> Ordering {
+    let (mut pa, mut pb) = (a.split('/').peekable(), b.split('/').peekable());
+    loop {
+        match (pa.next(), pb.next()) {
+            (Some(x), Some(y)) => {
+                let x_dir = pa.peek().is_some();
+                let y_dir = pb.peek().is_some();
+                if x == y && x_dir && y_dir {
+                    continue;
+                }
+                return match (x_dir, y_dir) {
+                    (true, false) => Ordering::Less,
+                    (false, true) => Ordering::Greater,
+                    _ => sort_key(x).cmp(&sort_key(y)),
+                };
+            }
+            (None, None) => return Ordering::Equal,
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+        }
+    }
+}
+
 #[derive(Default)]
 struct Dir {
     dirs: BTreeMap<String, Dir>,
@@ -90,10 +127,26 @@ fn sort_key(s: &str) -> (String, String) {
 }
 
 impl Tree {
+    /// The tree of the changed files, every folder open.
     pub fn build(files: &[ChangedFile]) -> Tree {
+        Tree::from_paths(
+            files.iter().map(|f| f.path.as_str()),
+            |_| false,
+            |_, _| true,
+        )
+    }
+
+    /// A tree of `paths`; a leaf holds the index of its path. `marked`
+    /// says which folders to point out, `open` (given the folder's path and
+    /// whether it is marked) which ones start open.
+    pub fn from_paths<'a>(
+        paths: impl IntoIterator<Item = &'a str>,
+        marked: impl Fn(&str) -> bool,
+        open: impl Fn(&str, bool) -> bool,
+    ) -> Tree {
         let mut root = Dir::default();
-        for (i, f) in files.iter().enumerate() {
-            let mut parts: Vec<&str> = f.path.split('/').collect();
+        for (i, path) in paths.into_iter().enumerate() {
+            let mut parts: Vec<&str> = path.split('/').collect();
             let name = parts.pop().unwrap_or_default().to_string();
             let mut dir = &mut root;
             for p in parts {
@@ -102,7 +155,11 @@ impl Tree {
             dir.files.push((name, i));
         }
         let mut t = Tree::default();
-        let roots = t.add_dir(&root, None, 0);
+        let rule = Rule {
+            marked: &marked,
+            open: &open,
+        };
+        let roots = t.add_dir(&root, None, 0, "", &rule);
         t.roots = roots;
         let mut order = Vec::new();
         for &r in &t.roots.clone() {
@@ -113,7 +170,14 @@ impl Tree {
         t
     }
 
-    fn add_dir(&mut self, dir: &Dir, parent: Option<usize>, depth: usize) -> Vec<usize> {
+    fn add_dir(
+        &mut self,
+        dir: &Dir,
+        parent: Option<usize>,
+        depth: usize,
+        prefix: &str,
+        rule: &Rule,
+    ) -> Vec<usize> {
         let mut ids = Vec::new();
         let mut dirs: Vec<(&String, &Dir)> = dir.dirs.iter().collect();
         dirs.sort_by_key(|(n, _)| sort_key(n));
@@ -126,6 +190,8 @@ impl Tree {
                 name = format!("{name}/{n}");
                 sub = s;
             }
+            let path = format!("{prefix}{name}");
+            let marked = (rule.marked)(&path);
             let id = self.nodes.len();
             self.nodes.push(Node {
                 name,
@@ -133,9 +199,11 @@ impl Tree {
                 parent,
                 children: Vec::new(),
                 file: None,
-                expanded: true,
+                expanded: (rule.open)(&path, marked),
+                marked,
+                path: path.clone(),
             });
-            let children = self.add_dir(sub, Some(id), depth + 1);
+            let children = self.add_dir(sub, Some(id), depth + 1, &format!("{path}/"), rule);
             self.nodes[id].children = children;
             ids.push(id);
         }
@@ -145,15 +213,35 @@ impl Tree {
             let id = self.nodes.len();
             self.nodes.push(Node {
                 name: name.clone(),
+                path: format!("{prefix}{name}"),
                 depth,
                 parent,
                 children: Vec::new(),
                 file: Some(*idx),
                 expanded: false,
+                marked: false,
             });
             ids.push(id);
         }
         ids
+    }
+
+    /// The paths of the open folders.
+    pub fn open_dirs(&self) -> HashSet<String> {
+        self.nodes
+            .iter()
+            .filter(|n| n.file.is_none() && n.expanded)
+            .map(|n| n.path.clone())
+            .collect()
+    }
+
+    /// The paths of all folders.
+    pub fn dirs(&self) -> HashSet<String> {
+        self.nodes
+            .iter()
+            .filter(|n| n.file.is_none())
+            .map(|n| n.path.clone())
+            .collect()
     }
 
     fn collect_files(&self, id: usize, out: &mut Vec<usize>) {

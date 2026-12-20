@@ -26,6 +26,8 @@ pub enum FileStatus {
     TypeChanged,
     Unmerged,
     Untracked,
+    /// Not changed: opened from the project tree to be read.
+    Unchanged,
 }
 
 impl FileStatus {
@@ -43,7 +45,10 @@ impl FileStatus {
 
     pub fn has_left(self) -> bool {
         match self {
-            FileStatus::Added | FileStatus::Untracked | FileStatus::Copied => false,
+            FileStatus::Added
+            | FileStatus::Untracked
+            | FileStatus::Copied
+            | FileStatus::Unchanged => false,
             FileStatus::Modified
             | FileStatus::Deleted
             | FileStatus::Renamed
@@ -61,7 +66,8 @@ impl FileStatus {
             | FileStatus::Copied
             | FileStatus::TypeChanged
             | FileStatus::Unmerged
-            | FileStatus::Untracked => true,
+            | FileStatus::Untracked
+            | FileStatus::Unchanged => true,
         }
     }
 }
@@ -473,6 +479,25 @@ impl Repo {
         Ok(files)
     }
 
+    /// Every file of the project in `src`, the version under review: what
+    /// git tracks there and, in the working tree, the untracked files it
+    /// does not ignore. Sorted, each once.
+    pub fn all_files(&self, src: &Source) -> Result<Vec<String>> {
+        let out = match src {
+            Source::Worktree => self.git(&[
+                "ls-files",
+                "-z",
+                "--cached",
+                "--others",
+                "--exclude-standard",
+            ])?,
+            Source::Index => self.git(&["ls-files", "-z", "--cached"])?,
+            Source::Rev { rev, .. } => self.git(&["ls-tree", "-r", "-z", "--name-only", rev])?,
+            Source::File(_) => String::new(),
+        };
+        Ok(project_paths(&out))
+    }
+
     pub fn read(&self, src: &Source, path: &str) -> Content {
         match src {
             Source::Worktree => read_file(&self.root.join(path)),
@@ -594,9 +619,33 @@ pub fn split_lines(s: &str) -> Vec<String> {
         .collect()
 }
 
+/// The paths in the output of `git ls-files -z` / `ls-tree -z`: without the
+/// slash a repository inside ends with, each once (a conflict lists a path
+/// for each stage), sorted.
+fn project_paths(out: &str) -> Vec<String> {
+    let mut paths: Vec<String> = out
+        .split('\0')
+        .map(|p| p.strip_suffix('/').unwrap_or(p))
+        .filter(|p| !p.is_empty())
+        .map(str::to_string)
+        .collect();
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn project_paths_are_clean() {
+        let out = "nested/\0src/new.ts\0a b.txt\0f.txt\0f.txt\0f.txt\0docs/we:ird.md\0\0";
+        assert_eq!(
+            project_paths(out),
+            ["a b.txt", "docs/we:ird.md", "f.txt", "nested", "src/new.ts"]
+        );
+    }
 
     #[test]
     fn base_labels() {
