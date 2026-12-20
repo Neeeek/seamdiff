@@ -136,7 +136,7 @@ impl Picker {
                 KeyCode::PageUp => self.move_to(sel - page),
                 KeyCode::Home | KeyCode::Char('g') => self.move_to(0),
                 KeyCode::End | KeyCode::Char('G') => self.move_to(isize::MAX),
-                KeyCode::Char('r') | KeyCode::Char('F') => self.refresh(),
+                KeyCode::Char('r') | KeyCode::Char('F') | KeyCode::F(5) => self.refresh(),
                 KeyCode::Enter | KeyCode::Right | KeyCode::Char('l') => return self.open(self.sel),
                 KeyCode::Char(c @ '1'..='9') => return self.open(c as usize - '1' as usize),
                 _ => {}

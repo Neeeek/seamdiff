@@ -131,6 +131,41 @@ shot!(project_staged, ["--staged"], "a");
 shot!(project_range, ["main..feature/cart"], "a");
 shot!(project_narrow, [], "a", "60x20");
 
+// The finder (`o`, `Ctrl+P`).
+shot!(finder_open, [], "o");
+shot!(finder_ctrl_p, [], "c-p");
+shot!(finder_query, [], "o c a r t");
+shot!(finder_opens_a_change, [], "o c a r t enter");
+// README.md did not change: the tree turns to the project's, to show it.
+shot!(finder_opens_unchanged, [], "o r e a d enter");
+shot!(finder_moves, [], "o down down");
+shot!(finder_moves_and_opens, [], "o down down enter");
+shot!(finder_no_match, [], "o x q z");
+shot!(finder_wrong_layout, [], "o с ф к е");
+shot!(finder_closes_ctrl_g, [], "o c a c-g");
+shot!(finder_closes_esc, [], "o c a esc");
+shot!(finder_clears_ctrl_u, [], "o c a c-u");
+// The first Backspace takes the letter, the second closes the finder; the
+// third, as if held down, does nothing (no "not opened from a list").
+shot!(finder_backspace, [], "o c backspace backspace backspace");
+shot!(finder_f5_reloads, [], "o c a f5");
+shot!(finder_click_opens, [], "o c a r t click:40,4");
+shot!(finder_click_outside_closes, [], "o click:2,38");
+shot!(finder_narrow, [], "o c a", "60x16");
+
+#[test]
+fn finder_hidden_characters() {
+    let dir = root().join("odd-names");
+    fs::create_dir_all(&dir).unwrap();
+    git(&dir, &["init", "-q", "-b", "main"]);
+    write(&dir, "notes/a\u{202E}gpj.md", "# A\n");
+    write(&dir, "notes/b.md", "# B\n");
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-q", "-m", "Notes"]);
+    write(&dir, "notes/b.md", "# B\nmore\n");
+    insta::assert_snapshot!(frame(&dir, &[], "o n o t", "100x12"));
+}
+
 /// A project with folders that hold no changes: its tree is app, main.ts,
 /// lib (closed), README.md; lib holds format (closed) and money.ts.
 fn folders_frame(keys: &str) -> String {

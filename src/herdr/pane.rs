@@ -271,7 +271,8 @@ pub fn open_pane(args: &[String]) -> Result<()> {
         false => review_key(&root, &what, &placement),
     };
 
-    let reload = if fetch && !picking { "F" } else { "r" };
+    // Not a letter: it reaches the review even while its finder takes text.
+    let reload = if fetch && !picking { "shift+f5" } else { "f5" };
     if let Some(dir) = &state
         && go_to_review(dir, &key, &origin, reload)
     {

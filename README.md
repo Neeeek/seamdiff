@@ -136,7 +136,7 @@ on a list of them:
 | --------------------------- | -------------------------------------------- |
 | `Enter`, a digit or a click | review that repository, in the same pane     |
 | `b` `Backspace`             | in the review: back to the list              |
-| `r`                         | look for repositories again                  |
+| `r` `F5`                    | look for repositories again                  |
 | `q` `Esc`                   | close the list, or the review opened from it |
 
 In herdr, the list starts with the repositories the workspace's panes and agents
@@ -266,8 +266,9 @@ It is the same viewer, drawn by Claude Code, so a few things differ from herdr:
 
 - Claude Code keeps some keys to itself: `f` stands in for `Tab`, `d` and `u`
   for `Ctrl+D` and `Ctrl+U`, and `Esc` closes the review even when the list of
-  keys is open (`?` closes only that). The wheel does not scroll sideways;
-  `h` and `l` do.
+  keys is open (`?` closes only that), so `Ctrl+G`, `Backspace` on an empty
+  line or a click outside closes the finder. The wheel does not scroll
+  sideways; `h` and `l` do.
 - There is no bold, underline or strikethrough: the line that marks an
   insertion point has gaps where there is code, and deleted files in the tree
   are gray only.
@@ -279,7 +280,7 @@ It is the same viewer, drawn by Claude Code, so a few things differ from herdr:
 The command is for Claude Code in the terminal: the desktop app does not have
 it. Anywhere else, run `seamdiff` [by itself](#in-any-terminal).
 
-Written for and tested with Claude Code 2.1.351, on macOS.
+Written for and tested with Claude Code 2.1.353, on macOS.
 
 ## In any terminal
 
@@ -317,7 +318,8 @@ seamdiff -h               # all of it
 | `w`                        | ignore whitespace on / off (below)      |
 | `t`                        | show / hide the file tree               |
 | `a`                        | tree of every file / of the changes (below) |
-| `r`                        | reload the changes                      |
+| `o` `Ctrl+P`               | find a file by name (below)             |
+| `r` `F5`                   | reload the changes                      |
 | `F`                        | fetch the base from origin, reload      |
 | `b` `Backspace`            | back to the repository list it came from |
 | `?` `F1`                   | all keys                                |
@@ -332,6 +334,15 @@ tracks and, in the working tree, the untracked ones it does not ignore. The
 folders with changes start open and are colored, the changed files keep their
 colors. Any file opens from it: an unchanged one is shown alone, to be read.
 `]` and `[` still go through the changed files only, from the nearest one.
+
+`o` (or `Ctrl+P`) finds a file of the project by name: type a few letters of
+it, in order (`crt` finds `src/cart.ts`); the best matches come first, those
+whose letters start words or stand together and lie in the file's name.
+Lower-case letters match either case, an upper-case one only itself. `↑` `↓`
+choose, `Enter` or a click opens, and `Esc`, `Ctrl+G`, `Backspace` on an
+empty line or a click outside closes it. Letters typed with a Cyrillic layout
+on, which find nothing, are read as the keys they are on (`сфке` finds
+`cart`).
 
 Letter keys also work with a Russian, Ukrainian or Belarusian layout on: the
 key counts, not the letter it types, so `n` is the same key as `т`. (`,` opens

@@ -218,8 +218,16 @@ fn event(v: &Value) -> Option<Event> {
     };
     match v.get("type")?.as_str()? {
         "key" => {
-            let code = key_code(v.get("key")?.as_str()?, held("shift"))?;
-            Some(Event::Key(KeyEvent::new(code, mods)))
+            let name = v.get("key")?.as_str()?;
+            match key_code(name, held("shift")) {
+                Some(code) => Some(Event::Key(KeyEvent::new(code, mods))),
+                // Several characters at once, not the name of a key: pasted
+                // text.
+                None if !UNUSED_KEYS.contains(&name) && !name.chars().any(char::is_control) => {
+                    Some(Event::Paste(name.to_string()))
+                }
+                None => None,
+            }
         }
         "size" => Some(Event::Resize(n("columns")?, n("rows")?)),
         kind => {
@@ -241,6 +249,9 @@ fn event(v: &Value) -> Option<Event> {
         }
     }
 }
+
+/// Keys Claude Code names that the viewer has no use for.
+const UNUSED_KEYS: &[&str] = &["delete", "insert", "clear", "help", "menu", "pause"];
 
 fn key_code(name: &str, shift: bool) -> Option<KeyCode> {
     let mut chars = name.chars();
@@ -436,6 +447,12 @@ mod tests {
             Some((KeyCode::F(7), none))
         );
         assert_eq!(key(json!({"type": "key", "key": "insert"})), None);
+        assert_eq!(event(&json!({"type": "key", "key": "delete"})), None);
+        assert_eq!(
+            event(&json!({"type": "key", "key": "src/cart"})),
+            Some(Event::Paste("src/cart".into()))
+        );
+        assert_eq!(event(&json!({"type": "key", "key": "\u{1b}[15~"})), None);
         assert_eq!(
             event(&json!({"type": "size", "columns": 80, "rows": 24})),
             Some(Event::Resize(80, 24))
