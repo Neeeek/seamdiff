@@ -6,6 +6,11 @@ Notable changes to SeamDiff. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- An untracked repository inside the project was a row without a name in
+  the file tree; it shows under its own name now.
+
 ## [0.7.0] - 2026-12-20
 
 ### Added

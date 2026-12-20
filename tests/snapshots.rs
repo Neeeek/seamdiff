@@ -105,6 +105,13 @@ shot!(range_merge_base, ["main...feature/cart"], "");
 shot!(two_revisions, ["feature/cart", "main"], "");
 shot!(one_revision, ["main"], "");
 
+// An untracked repository inside shows as a folder with a name, opened
+// with a note (it was a row without a name).
+#[test]
+fn nested_repository() {
+    insta::assert_snapshot!(frame(nested_repo(), &[], "]", "100x12"));
+}
+
 /// The long catalog alone, for scrolling.
 fn catalog_frame(keys: &str) -> String {
     frame(long_repo(), &[], keys, "160x40")

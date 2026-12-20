@@ -286,3 +286,23 @@ pub fn projects() -> &'static Path {
         dir
     })
 }
+
+/// A repository with an untracked repository of its own inside, `nested`,
+/// next to one changed file.
+pub fn nested_repo() -> &'static Path {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = root().join("nested");
+        fs::create_dir_all(&dir).unwrap();
+        git(&dir, &["init", "-q", "-b", "main"]);
+        write(&dir, "a.txt", "a\n");
+        git(&dir, &["add", "-A"]);
+        git(&dir, &["commit", "-q", "-m", "A"]);
+        write(&dir, "a.txt", "b\n");
+        let inner = dir.join("nested");
+        fs::create_dir_all(&inner).unwrap();
+        git(&inner, &["init", "-q", "-b", "main"]);
+        write(&inner, "n.txt", "n\n");
+        dir
+    })
+}

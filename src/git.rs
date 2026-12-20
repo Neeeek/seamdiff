@@ -443,7 +443,13 @@ impl Repo {
         }
         if spec.include_untracked {
             let out = self.git(&["ls-files", "--others", "--exclude-standard", "-z"])?;
-            for p in out.split('\0').filter(|p| !p.is_empty()) {
+            // A repository of its own inside comes as `nested/`: a folder,
+            // named without the slash, like a submodule.
+            for p in out
+                .split('\0')
+                .map(|p| p.strip_suffix('/').unwrap_or(p))
+                .filter(|p| !p.is_empty())
+            {
                 files.push(ChangedFile {
                     path: p.to_string(),
                     old_path: p.to_string(),
