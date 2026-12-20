@@ -5,12 +5,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
-use ratatui::crossterm::event::Event;
-
 use super::{App, Mark, Msg, Overlay};
 use crate::git::Grep;
 use crate::model::Side;
-use crate::prompt::{Action, Prompt};
+use crate::prompt::Prompt;
 
 /// The search window: what is typed and what the last search found.
 #[derive(Debug, Default)]
@@ -40,11 +38,27 @@ impl Search {
         }
     }
 
+    /// Forgets the lines found, which a reload makes out of date; the query
+    /// stays, for `Enter` to look for again.
+    pub(super) fn forget(&mut self) {
+        self.stop();
+        self.found = None;
+        self.searched.clear();
+        self.prompt.rewind();
+    }
+
     /// Whether `Enter` looks for the query, rather than going to the line
     /// chosen: a query edited since, or one without an answer to go to.
-    fn fresh(&self) -> bool {
+    pub(super) fn fresh(&self) -> bool {
         let answered = matches!(self.found, Some(Ok(_))) || self.running.is_some();
         self.prompt.query != self.searched || !answered
+    }
+}
+
+/// A search no one will see the answer of (the review closed) stops.
+impl Drop for Search {
+    fn drop(&mut self) {
+        self.stop();
     }
 }
 
@@ -63,7 +77,7 @@ impl App {
     }
 
     /// Looks for what is typed, in the background.
-    fn run_search(&mut self) {
+    pub(super) fn run_search(&mut self) {
         let Some(repo) = self.repo.clone() else {
             return;
         };
@@ -81,9 +95,9 @@ impl App {
         s.found = None;
         s.prompt.rewind();
         let (tx, review, id, query) = (self.msgs.clone(), self.id, s.id, s.searched.clone());
-        let src = self.spec.right.clone();
+        let (src, untracked) = (self.spec.right.clone(), self.spec.include_untracked);
         thread::spawn(move || {
-            let found = repo.grep(&src, &query, &stop);
+            let found = repo.grep(&src, untracked, &query, &stop);
             let _ = tx.send(Msg::Grepped(review, id, found));
         });
     }
@@ -122,7 +136,7 @@ impl App {
     }
 
     /// Opens the file of a line found and shows the line.
-    fn go_to_hit(&mut self, i: usize) {
+    pub(super) fn go_to_hit(&mut self, i: usize) {
         let hit = match self.search().and_then(|s| s.found.as_ref()) {
             Some(Ok(g)) => g.hits.get(i).cloned(),
             _ => None,
@@ -150,35 +164,5 @@ impl App {
             line,
             top: self.top,
         });
-    }
-
-    /// What an event does while the search window is open; `false` for one
-    /// it leaves to the rest of the viewer (a new size, `F5`).
-    pub(super) fn search_event(&mut self, ev: &Event) -> bool {
-        let place = self.geom.prompt;
-        let Overlay::Search(s) = &mut self.overlay else {
-            return false;
-        };
-        let action = s.prompt.read(ev, s.hits(), place);
-        let fresh = s.fresh();
-        if action == Action::Pass {
-            return false;
-        }
-        if matches!(ev, Event::Key(_)) {
-            self.flash = None;
-        }
-        match action {
-            Action::Pass | Action::Nothing | Action::Moved | Action::Edited => {}
-            // Enter looks for a new query; a click on a line, and Enter on
-            // the same query, go to the line.
-            Action::Accept(_) if fresh && matches!(ev, Event::Key(_)) => self.run_search(),
-            Action::Accept(i) => self.go_to_hit(i),
-            Action::Close => self.close_overlay(),
-            Action::CloseHeld => {
-                self.close_overlay();
-                self.swallow_backspace = true;
-            }
-        }
-        true
     }
 }

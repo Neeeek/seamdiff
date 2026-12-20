@@ -222,9 +222,12 @@ fn event(v: &Value) -> Option<Event> {
             match key_code(name, held("shift")) {
                 Some(code) => Some(Event::Key(KeyEvent::new(code, mods))),
                 // Several characters at once, not the name of a key: pasted
-                // text.
-                None if !UNUSED_KEYS.contains(&name) && !name.chars().any(char::is_control) => {
-                    Some(Event::Paste(name.to_string()))
+                // text, its first line, as a terminal paste is typed. An
+                // escape sequence is a key not understood, not text.
+                None if !UNUSED_KEYS.contains(&name) && !name.contains('\u{1b}') => {
+                    let line = name.lines().next().unwrap_or_default();
+                    let text: String = line.chars().filter(|c| !c.is_control()).collect();
+                    (!text.is_empty()).then_some(Event::Paste(text))
                 }
                 None => None,
             }
@@ -453,6 +456,12 @@ mod tests {
             Some(Event::Paste("src/cart".into()))
         );
         assert_eq!(event(&json!({"type": "key", "key": "\u{1b}[15~"})), None);
+        // Pasted lines: the first, without control characters.
+        assert_eq!(
+            event(&json!({"type": "key", "key": "cart\tlist\nmore"})),
+            Some(Event::Paste("cartlist".into()))
+        );
+        assert_eq!(event(&json!({"type": "key", "key": "\n\n"})), None);
         assert_eq!(
             event(&json!({"type": "size", "columns": 80, "rows": 24})),
             Some(Event::Resize(80, 24))

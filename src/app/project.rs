@@ -69,7 +69,7 @@ impl App {
             self.say("These files are not in a repository: there is no project to show");
             return false;
         };
-        match repo.all_files(&self.spec.right) {
+        match repo.all_files(&self.spec.right, self.spec.include_untracked) {
             Ok(paths) => {
                 self.project = Some(self.project_of(paths, None));
                 true
@@ -88,7 +88,7 @@ impl App {
             return;
         };
         let Some(repo) = &self.repo else { return };
-        match repo.all_files(&self.spec.right) {
+        match repo.all_files(&self.spec.right, self.spec.include_untracked) {
             Ok(paths) => {
                 let before = (old.pane.tree.dirs(), old.pane.tree.open_dirs());
                 let mut p = self.project_of(paths, Some(before));

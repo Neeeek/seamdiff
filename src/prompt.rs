@@ -20,13 +20,26 @@ pub struct Prompt {
     pub scroll: usize,
 }
 
-/// Where the window is on screen, as last drawn.
-#[derive(Clone, Copy, Debug, Default)]
+/// Where the window is on screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Place {
     /// The whole window: a click outside closes it.
     pub frame: Rect,
     /// The list: a click on a row chooses it.
     pub list: Rect,
+}
+
+/// Where the window goes on a screen of `area`: under the toolbar, at most
+/// 100 by 24; `None` where it does not fit.
+pub fn place(area: Rect) -> Option<Place> {
+    let w = 100.min(area.width.saturating_sub(4));
+    let h = 24.min(area.height.saturating_sub(2));
+    if w < 20 || h < 6 {
+        return None;
+    }
+    let frame = Rect::new(area.x + (area.width - w) / 2, area.y + 1, w, h);
+    let list = Rect::new(frame.x + 1, frame.y + 3, w - 2, h - 4);
+    Some(Place { frame, list })
 }
 
 /// What an event asks the window for.
@@ -41,8 +54,10 @@ pub enum Action {
     Edited,
     /// The selection moved.
     Moved,
-    /// The row chosen, by `Enter` or a click.
-    Accept(usize),
+    /// `Enter`, on the selected row.
+    Enter(usize),
+    /// A click on a row.
+    Click(usize),
     Close,
     /// `Backspace` on an empty query: closes, and the `Backspace`s still
     /// coming while it is held down must not reach the viewer.
@@ -115,7 +130,7 @@ impl Prompt {
                         Action::Edited
                     }
                     KeyCode::Esc => Action::Close,
-                    KeyCode::Enter => Action::Accept(self.sel),
+                    KeyCode::Enter => Action::Enter(self.sel),
                     KeyCode::Backspace => match self.query.pop() {
                         Some(_) => Action::Edited,
                         None => Action::CloseHeld,
@@ -137,7 +152,7 @@ impl Prompt {
                 let p = Position::new(m.column, m.row);
                 match m.kind {
                     MouseEventKind::Down(MouseButton::Left) if place.list.contains(p) => {
-                        Action::Accept(self.scroll + (p.y - place.list.y) as usize)
+                        Action::Click(self.scroll + (p.y - place.list.y) as usize)
                     }
                     MouseEventKind::Down(MouseButton::Left) if !place.frame.contains(p) => {
                         Action::Close
@@ -210,11 +225,21 @@ mod tests {
         p.read(&key(KeyCode::Char('n'), KeyModifiers::CONTROL), 20, PLACE);
         assert_eq!(
             p.read(&key(KeyCode::Enter, none), 20, PLACE),
-            Action::Accept(1)
+            Action::Enter(1)
         );
         // An empty list keeps the selection at the top.
         p.read(&key(KeyCode::Down, none), 0, PLACE);
         assert_eq!(p.sel, 0);
+    }
+
+    #[test]
+    fn the_window_fits_or_not() {
+        let p = place(Rect::new(0, 0, 120, 40)).unwrap();
+        assert_eq!(p.frame, Rect::new(10, 1, 100, 24));
+        assert_eq!(p.list, Rect::new(11, 4, 98, 20));
+        assert!(place(Rect::new(0, 0, 24, 8)).is_some());
+        assert!(place(Rect::new(0, 0, 23, 8)).is_none());
+        assert!(place(Rect::new(0, 0, 60, 7)).is_none());
     }
 
     #[test]
@@ -223,7 +248,7 @@ mod tests {
             scroll: 4,
             ..Prompt::default()
         };
-        assert_eq!(p.read(&click(20, 10), 30, PLACE), Action::Accept(6));
+        assert_eq!(p.read(&click(20, 10), 30, PLACE), Action::Click(6));
         assert_eq!(p.read(&click(20, 6), 30, PLACE), Action::Nothing);
         assert_eq!(p.read(&click(0, 0), 30, PLACE), Action::Close);
         let f5 = key(KeyCode::F(5), KeyModifiers::SHIFT);

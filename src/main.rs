@@ -562,10 +562,11 @@ fn dispatch(app: &mut App, msg: Msg) {
     }
 }
 
-/// For snapshots: waits for a text search to finish.
-fn wait_search(app: &mut App, rx: &Receiver<Msg>) {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while app.searching() {
+/// For snapshots: handles what the background work sends until `done`,
+/// or for `limit` at most.
+fn wait_until(app: &mut App, rx: &Receiver<Msg>, limit: Duration, done: fn(&App) -> bool) {
+    let deadline = Instant::now() + limit;
+    while !done(app) {
         let now = Instant::now();
         if now >= deadline {
             return;
@@ -577,19 +578,16 @@ fn wait_search(app: &mut App, rx: &Receiver<Msg>) {
     }
 }
 
-/// For snapshots: waits for a `--fetch` to finish.
-fn wait_fetch(app: &mut App, rx: &Receiver<Msg>) {
-    let deadline = Instant::now() + Duration::from_secs(70);
-    while app.fetch == app::Fetch::Running {
-        let now = Instant::now();
-        if now >= deadline {
-            return;
-        }
-        match rx.recv_timeout(deadline - now) {
-            Ok(m) => dispatch(app, m),
-            Err(_) => return,
-        }
-    }
+/// For snapshots: waits for a `--fetch` and a text search to finish, and
+/// for the file on screen to be highlighted.
+fn wait_all(app: &mut App, rx: &Receiver<Msg>) {
+    wait_until(app, rx, Duration::from_secs(70), |a| {
+        a.fetch != app::Fetch::Running
+    });
+    wait_until(app, rx, Duration::from_secs(20), |a| !a.searching());
+    wait_until(app, rx, Duration::from_secs(5), |a| {
+        a.view().is_none_or(|v| v.hl_pending == 0)
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -663,22 +661,6 @@ fn key_event(name: &str) -> Option<KeyEvent> {
     Some(KeyEvent::new(code, mods))
 }
 
-/// Waits until the file on screen is highlighted (or a short timeout).
-fn wait_highlight(app: &mut App, rx: &Receiver<Msg>) {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
-        let ready = app.view().is_none_or(|v| v.hl_pending == 0);
-        let now = Instant::now();
-        if ready || now >= deadline {
-            return;
-        }
-        match rx.recv_timeout(deadline - now) {
-            Ok(m) => dispatch(app, m),
-            Err(_) => return,
-        }
-    }
-}
-
 fn snapshot(
     app: &mut App,
     rx: &Receiver<Msg>,
@@ -688,8 +670,7 @@ fn snapshot(
 ) -> Result<()> {
     let area = Rect::new(0, 0, w, h);
     app.start(area);
-    wait_fetch(app, rx);
-    wait_highlight(app, rx);
+    wait_all(app, rx);
     for k in keys {
         // Drawn before each input, as on screen: clicks find the buttons
         // where the frame placed them.
@@ -697,8 +678,7 @@ fn snapshot(
         for ev in input_events(k).with_context(|| format!("unknown key {k}"))? {
             app.handle(ev);
         }
-        wait_search(app, rx);
-        wait_highlight(app, rx);
+        wait_all(app, rx);
     }
     let mut buf = Buffer::empty(area);
     render::draw(app, &mut buf);

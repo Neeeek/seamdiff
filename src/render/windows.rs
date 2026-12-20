@@ -8,8 +8,9 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use super::{centered, draw_box, fill, status_color, text, truncate_left, truncate_right, width};
 use crate::app::App;
+use crate::app::Overlay;
 use crate::git::FileStatus;
-use crate::prompt::Place;
+use crate::prompt::{Place, place};
 use crate::theme::*;
 use crate::unicode;
 
@@ -17,25 +18,16 @@ use crate::unicode;
 /// on (a prompt, the text, a cursor, `note` on the right) and a rule under
 /// it. Returns the room for the list below, or `None` on a screen too small.
 fn draw_prompt_box(
-    app: &mut App,
     buf: &mut Buffer,
     area: Rect,
     title: &str,
     typed: &str,
     note: &str,
 ) -> Option<Rect> {
-    let w = 100.min(area.width.saturating_sub(4));
-    let h = 24.min(area.height.saturating_sub(2));
-    if w < 20 || h < 6 {
-        return None;
-    }
-    let r = Rect::new(area.x + (area.width - w) / 2, area.y + 1, w, h);
+    let Place { frame: r, list } = place(area)?;
     draw_box(buf, r, title);
-    let list = Rect::new(r.x + 1, r.y + 3, w - 2, h - 4);
-    app.geom.prompt = Place { frame: r, list };
 
     let y = r.y + 1;
-    let nw = width(note) as u16;
     let right = r.right() - 2;
     let x = text(
         buf,
@@ -45,6 +37,10 @@ fn draw_prompt_box(
         "> ",
         Style::new().fg(ACCENT).bg(PANEL_BG),
     );
+    // The note takes at most half the line, the query the rest.
+    let line = right.saturating_sub(x) as usize;
+    let note = truncate_right(note, (line / 2).saturating_sub(3));
+    let nw = width(&note) as u16;
     let room = right.saturating_sub(x + nw + 3) as usize;
     let shown = truncate_left(typed, room.saturating_sub(1));
     let x = text(
@@ -61,7 +57,7 @@ fn draw_prompt_box(
         right.saturating_sub(nw),
         y,
         nw,
-        note,
+        &note,
         Style::new().fg(PANEL_DIM).bg(PANEL_BG),
     );
     let border = Style::new().fg(PANEL_BORDER).bg(PANEL_BG);
@@ -79,10 +75,13 @@ pub(super) fn draw_finder(app: &mut App, buf: &mut Buffer, area: Rect) {
     if let Some(l) = &f.as_latin {
         count = format!("as {}  ·  {count}", unicode::reveal(l));
     }
-    let query = f.prompt.query.clone();
-    let Some(list) = draw_prompt_box(app, buf, area, " Open a file ", &query, &count) else {
+    let Some(list) = draw_prompt_box(buf, area, " Open a file ", &f.prompt.query, &count) else {
         return;
     };
+    // The selection on show, whatever the height now.
+    if let Overlay::Finder(f) = &mut app.overlay {
+        f.prompt.move_by(0, f.hits.len(), list.height as usize);
+    }
     let Some(f) = app.finder() else { return };
 
     if f.hits.is_empty() {
@@ -148,16 +147,29 @@ pub(super) fn draw_search(app: &mut App, buf: &mut Buffer, area: Rect) {
                 unicode::reveal(&s.searched)
             )
         }
-        (None, Some(Ok(g))) if g.more => format!("the first {} lines", g.hits.len()),
-        (None, Some(Ok(g))) if g.hits.len() == 1 => "1 line".to_string(),
-        (None, Some(Ok(g))) => format!("{} lines", g.hits.len()),
+        (None, Some(Ok(g))) => {
+            let n = g.hits.len();
+            let mut note = match n {
+                _ if g.more => format!("the first {n} lines"),
+                1 => "1 line".to_string(),
+                n => format!("{n} lines"),
+            };
+            if g.warning.is_some() {
+                note.push_str("  ·  some files could not be read");
+            }
+            note
+        }
         (None, Some(Err(_))) => "failed".to_string(),
         (None, None) => String::new(),
     };
-    let query = s.prompt.query.clone();
-    let Some(list) = draw_prompt_box(app, buf, area, " Search the project ", &query, &note) else {
+    let Some(list) = draw_prompt_box(buf, area, " Search the project ", &s.prompt.query, &note)
+    else {
         return;
     };
+    if let Overlay::Search(s) = &mut app.overlay {
+        let n = s.hits();
+        s.prompt.move_by(0, n, list.height as usize);
+    }
     let Some(s) = app.search() else { return };
     let dim = Style::new().fg(PANEL_DIM).bg(PANEL_BG);
     let g = match &s.found {
@@ -274,16 +286,26 @@ enum Keep {
 /// shows them, each with whether it holds a character at `marked` (indices
 /// of characters of `s`), cut as `keep` says, with `…` where it is cut.
 fn fit_marked(s: &str, marked: &[usize], max: usize, keep: Keep) -> Vec<(String, bool)> {
+    // Linear in the length of `s`: a line found can be thousands of
+    // characters, drawn on every frame.
+    let mut is_marked = vec![false; s.chars().count()];
+    for &i in marked {
+        if let Some(m) = is_marked.get_mut(i) {
+            *m = true;
+        }
+    }
     let mut parts = Vec::new();
+    let mut widths = Vec::new();
     let mut ci = 0;
     for g in s.graphemes(true) {
         let n = g.chars().count();
-        let m = (ci..ci + n).any(|i| marked.contains(&i));
-        parts.push((unicode::reveal(g).into_owned(), m));
+        let shown = unicode::reveal(g).into_owned();
+        widths.push(width(&shown));
+        parts.push((shown, is_marked[ci..ci + n].contains(&true)));
         ci += n;
     }
-    let w = |p: &[(String, bool)]| p.iter().map(|(s, _)| width(s)).sum::<usize>();
-    if w(&parts) <= max {
+    let total: usize = widths.iter().sum();
+    if total <= max {
         return parts;
     }
     if max == 0 {
@@ -292,8 +314,9 @@ fn fit_marked(s: &str, marked: &[usize], max: usize, keep: Keep) -> Vec<(String,
     let ellipsis = || ("…".to_string(), false);
     match keep {
         Keep::End => {
-            let mut start = 0;
-            while start < parts.len() && w(&parts[start..]) + 1 > max {
+            let (mut start, mut tail) = (0, total);
+            while start < parts.len() && tail + 1 > max {
+                tail -= widths[start];
                 start += 1;
             }
             let mut out = vec![ellipsis()];
@@ -302,12 +325,14 @@ fn fit_marked(s: &str, marked: &[usize], max: usize, keep: Keep) -> Vec<(String,
         }
         Keep::Start => {
             let mut start = 0;
-            if let Some(f) = parts.iter().position(|(_, m)| *m)
-                && w(&parts[..=f]) + 1 > max
-            {
-                // The first mark at about a third of the room.
-                while start < f && w(&parts[start..f]) + 1 > max / 3 {
-                    start += 1;
+            if let Some(f) = parts.iter().position(|(_, m)| *m) {
+                let mut before: usize = widths[..f].iter().sum();
+                if before + widths[f] + 1 > max {
+                    // The first mark at about a third of the room.
+                    while start < f && before + 1 > max / 3 {
+                        before -= widths[start];
+                        start += 1;
+                    }
                 }
             }
             let mut out = Vec::new();
@@ -317,15 +342,15 @@ fn fit_marked(s: &str, marked: &[usize], max: usize, keep: Keep) -> Vec<(String,
                 used = 1;
             }
             let mut end = start;
-            while end < parts.len() && used + width(&parts[end].0) < max {
-                used += width(&parts[end].0);
+            while end < parts.len() && used + widths[end] < max {
+                used += widths[end];
                 end += 1;
             }
-            if end == parts.len() - 1 && used + width(&parts[end].0) <= max {
+            if end == parts.len() - 1 && used + widths[end] <= max {
                 end += 1;
             }
-            out.extend(parts[start..end].iter().cloned());
-            if end < parts.len() {
+            out.extend(parts.drain(start..end));
+            if end < widths.len() {
                 out.push(ellipsis());
             }
             out
@@ -406,6 +431,20 @@ mod tests {
             Keep::Start,
         );
         assert!(cut.contains("[n][e][e][d][l][e]"), "{cut}");
+    }
+
+    #[test]
+    fn a_long_line_fits_quickly() {
+        // 4096 characters with the match at the end, as a minified file
+        // gives: linear, so well under a millisecond each.
+        let line = format!("{}needle", "x".repeat(4090));
+        let marks = occurrences(&line, "needle");
+        let start = std::time::Instant::now();
+        for _ in 0..50 {
+            let fit = fit(&line, &marks, 60, Keep::Start);
+            assert!(fit.contains("[n][e][e][d][l][e]"));
+        }
+        assert!(start.elapsed() < std::time::Duration::from_secs(2));
     }
 
     #[test]
