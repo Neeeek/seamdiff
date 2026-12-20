@@ -617,6 +617,7 @@ fn key_event(name: &str) -> Option<KeyEvent> {
         "pgdn" => (KeyCode::PageDown, KeyModifiers::NONE),
         "pgup" => (KeyCode::PageUp, KeyModifiers::NONE),
         "space" => (KeyCode::Char(' '), KeyModifiers::NONE),
+        "backspace" => (KeyCode::Backspace, KeyModifiers::NONE),
         "f7" => (KeyCode::F(7), KeyModifiers::NONE),
         s if s.starts_with("c-") && s.len() == 3 => {
             (KeyCode::Char(s.chars().nth(2)?), KeyModifiers::CONTROL)

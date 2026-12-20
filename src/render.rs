@@ -175,14 +175,14 @@ fn draw_toolbar(app: &mut App, buf: &mut Buffer) {
     app.geom.btn_prev_file = button(buf, &mut x, " ← ");
     let pos = app
         .current
-        .and_then(|c| app.tree.order.iter().position(|&f| f == c))
+        .and_then(|c| app.changes.tree.order.iter().position(|&f| f == c))
         .map_or(0, |p| p + 1);
     x = text(
         buf,
         x,
         y,
         max.saturating_sub(x),
-        &format!("{pos}/{} files", app.files.len()),
+        &format!("{pos}/{} files", app.changed),
         base,
     );
     app.geom.btn_next_file = button(buf, &mut x, " → ");
@@ -402,7 +402,7 @@ fn status_color(s: FileStatus) -> Color {
         FileStatus::Deleted => STATUS_DELETED,
         FileStatus::Untracked => STATUS_UNTRACKED,
         FileStatus::Unmerged => STATUS_CONFLICT,
-        _ => STATUS_MODIFIED,
+        FileStatus::Modified | FileStatus::Renamed | FileStatus::TypeChanged => STATUS_MODIFIED,
     }
 }
 
@@ -412,7 +412,7 @@ fn draw_tree(app: &mut App, buf: &mut Buffer) {
     let header = Rect::new(r.x, g.toolbar.y + 1, r.width, 1);
     fill(buf, header, HEADER_BG);
     fill(buf, r, PANEL_BG);
-    let title = format!(" Changes  {} files", app.files.len());
+    let title = format!(" Changes  {} files", app.changed);
     text(
         buf,
         header.x,
@@ -430,16 +430,18 @@ fn draw_tree(app: &mut App, buf: &mut Buffer) {
             .set_style(Style::new().fg(PANEL_BORDER).bg(EDITOR_BG));
     }
 
-    let max_scroll = app.tree.rows.len().saturating_sub(r.height as usize);
-    app.tree_scroll = app.tree_scroll.min(max_scroll);
+    let pane = app.pane_mut();
+    let max_scroll = pane.tree.rows.len().saturating_sub(r.height as usize);
+    pane.scroll = pane.scroll.min(max_scroll);
+    let pane = app.pane();
     for i in 0..r.height as usize {
-        let row = app.tree_scroll + i;
-        let Some(&id) = app.tree.rows.get(row) else {
+        let row = pane.scroll + i;
+        let Some(&id) = pane.tree.rows.get(row) else {
             break;
         };
-        let node = &app.tree.nodes[id];
+        let node = &pane.tree.nodes[id];
         let y = r.y + i as u16;
-        let selected = row == app.tree_sel;
+        let selected = row == pane.sel;
         let bg = if selected {
             if app.focus == Focus::Tree {
                 SELECTION_BG
@@ -608,7 +610,12 @@ fn single_label(f: &ChangedFile) -> (&'static str, Color, Option<String>) {
             STATUS_ADDED,
             Some(format!("a copy of {}", f.old_path)),
         ),
-        _ => ("NEW FILE", STATUS_ADDED, None),
+        FileStatus::Added => ("NEW FILE", STATUS_ADDED, None),
+        // These have both sides and are never shown alone.
+        FileStatus::Modified
+        | FileStatus::Renamed
+        | FileStatus::TypeChanged
+        | FileStatus::Unmerged => ("NEW FILE", STATUS_ADDED, None),
     }
 }
 

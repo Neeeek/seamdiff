@@ -147,39 +147,33 @@ impl App {
     }
 
     fn tree_key(&mut self, k: KeyEvent) {
-        let last = self.tree.rows.len().saturating_sub(1);
+        let sel = self.pane().sel;
+        let is_dir = self.pane().tree.is_dir(sel);
+        let last = self.pane().tree.rows.len().saturating_sub(1);
         match k.code {
-            KeyCode::Char('j') | KeyCode::Down => self.tree_select(self.tree_sel + 1),
-            KeyCode::Char('k') | KeyCode::Up => self.tree_select(self.tree_sel.saturating_sub(1)),
-            KeyCode::PageDown => self.tree_select(self.tree_sel + self.page() as usize),
-            KeyCode::PageUp => self.tree_select(self.tree_sel.saturating_sub(self.page() as usize)),
+            KeyCode::Char('j') | KeyCode::Down => self.tree_select(sel + 1),
+            KeyCode::Char('k') | KeyCode::Up => self.tree_select(sel.saturating_sub(1)),
+            KeyCode::PageDown => self.tree_select(sel + self.page() as usize),
+            KeyCode::PageUp => self.tree_select(sel.saturating_sub(self.page() as usize)),
             KeyCode::Char('g') | KeyCode::Home => self.tree_select(0),
             KeyCode::Char('G') | KeyCode::End => self.tree_select(last),
             KeyCode::Char('h') | KeyCode::Left => {
-                if self.tree.is_dir(self.tree_sel)
-                    && self
-                        .tree
-                        .rows
-                        .get(self.tree_sel)
-                        .is_some_and(|&id| self.tree.nodes[id].expanded)
-                {
-                    self.tree.set_expanded(self.tree_sel, false);
-                } else if let Some(p) = self.tree.parent_row(self.tree_sel) {
+                if self.pane().selected_is_open() {
+                    self.pane_mut().tree.set_expanded(sel, false);
+                } else if let Some(p) = self.pane().tree.parent_row(sel) {
                     self.tree_select(p);
                 }
             }
             KeyCode::Char('l') | KeyCode::Right => {
-                if self.tree.is_dir(self.tree_sel) {
-                    self.tree.set_expanded(self.tree_sel, true);
+                if is_dir {
+                    self.pane_mut().tree.set_expanded(sel, true);
                 } else {
                     self.focus = Focus::Diff;
                 }
             }
             KeyCode::Enter | KeyCode::Char(' ') => {
-                if self.tree.is_dir(self.tree_sel) {
-                    let id = self.tree.rows[self.tree_sel];
-                    let exp = self.tree.nodes[id].expanded;
-                    self.tree.set_expanded(self.tree_sel, !exp);
+                if is_dir {
+                    self.pane_mut().toggle(sel);
                 } else {
                     self.focus = Focus::Diff;
                 }
@@ -200,9 +194,7 @@ impl App {
                     -3
                 };
                 if g.tree.contains(p) {
-                    let max = self.tree.rows.len().saturating_sub(g.tree.height as usize);
-                    self.tree_scroll =
-                        (self.tree_scroll as isize + d).clamp(0, max as isize) as usize;
+                    self.pane_mut().scroll_by(d, g.tree.height as usize);
                 } else if shift {
                     self.hscroll_by(d * 2);
                 } else if let Some(side) = g.side_at(p) {
@@ -219,13 +211,12 @@ impl App {
                 }
                 if g.tree.contains(p) {
                     self.focus = Focus::Tree;
-                    let row = self.tree_scroll + (p.y - g.tree.y) as usize;
-                    if row < self.tree.rows.len() {
-                        if self.tree.is_dir(row) {
-                            let id = self.tree.rows[row];
-                            let exp = self.tree.nodes[id].expanded;
-                            self.tree_sel = row;
-                            self.tree.set_expanded(row, !exp);
+                    let row = self.pane().scroll + (p.y - g.tree.y) as usize;
+                    if row < self.pane().tree.rows.len() {
+                        if self.pane().tree.is_dir(row) {
+                            let pane = self.pane_mut();
+                            pane.sel = row;
+                            pane.toggle(row);
                         } else {
                             self.tree_select(row);
                         }
