@@ -96,13 +96,15 @@ command = "seamdiff.open"
 description = "review changes"
 
 [[keys.command]]
-key = "shift+f9"
+key = "f10"
 type = "plugin_action"
 command = "seamdiff.open-branch"
 description = "review the branch"
 ```
 
 If herdr is running, `herdr server reload-config` makes it read the key.
+Many terminals keep Shift with a function key to themselves, so plain
+function keys are the safe choice.
 
 Actions:
 
@@ -232,7 +234,7 @@ ln -s "$PWD/bin/seamdiff" ~/.local/bin/seamdiff  # in the checkout
 
 ```toml
 [[keys.command]]
-key = "f10"
+key = "f11"
 type = "shell"
 command = "seamdiff open-pane --branch --fetch --agent web"
 description = "branch review of web"
