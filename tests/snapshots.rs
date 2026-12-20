@@ -166,6 +166,43 @@ fn finder_hidden_characters() {
     insta::assert_snapshot!(frame(&dir, &[], "o n o t", "100x12"));
 }
 
+// The text search (`/`): "sum" is in src/cart.ts, src/coupon.ts (did not
+// change in the working tree) and src/discount.ts.
+shot!(search_open, [], "/");
+shot!(search_found, [], "/ s u m enter");
+shot!(search_goes_to_line, [], "/ s u m enter down enter");
+shot!(
+    search_unchanged_file,
+    [],
+    "/ f u n c t i o n space c o u p o n enter enter"
+);
+shot!(search_nothing, [], "/ q q z enter");
+shot!(search_case, [], "/ S U M enter");
+shot!(search_staged, ["--staged"], "/ s u m enter");
+shot!(search_range, ["main..feature/cart"], "/ s u m enter");
+shot!(search_again_keeps_query, [], "/ s u m enter esc /");
+shot!(search_closes_ctrl_g, [], "/ s u c-g");
+shot!(search_wrong_layout_key, [], ".");
+shot!(search_f5_reloads, [], "/ s u m enter f5");
+
+#[test]
+fn search_overrides_repository_settings() {
+    let dir = root().join("grep-config");
+    fs::create_dir_all(&dir).unwrap();
+    git(&dir, &["init", "-q", "-b", "main"]);
+    git(&dir, &["config", "grep.column", "true"]);
+    git(&dir, &["config", "submodule.recurse", "true"]);
+    git(&dir, &["config", "grep.patternType", "perl"]);
+    write(&dir, "a.txt", "one total\n");
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-q", "-m", "A"]);
+    write(&dir, "a.txt", "one total\ntwo a.b\n");
+    write(&dir, "new.txt", "total: a:b\n");
+    insta::assert_snapshot!(frame(&dir, &[], "/ t o t a l enter", "100x12"));
+    // As text, not a pattern: "a.b" does not find "a:b".
+    insta::assert_snapshot!(frame(&dir, &[], "/ a . b enter", "100x12"));
+}
+
 /// A project with folders that hold no changes: its tree is app, main.ts,
 /// lib (closed), README.md; lib holds format (closed) and money.ts.
 fn folders_frame(keys: &str) -> String {

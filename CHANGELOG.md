@@ -14,6 +14,9 @@ Notable changes to SeamDiff. The format follows
   colored.
 - `o` or `Ctrl+P` finds a file of the project by the letters of its name, the
   best matches first.
+- `/` searches the text of every file of the project (`git grep`, in the
+  background) and opens the file of a line found at that line. In a Russian
+  layout `.` opens it too: it is the key `/` is on.
 - `F5` reloads, like `r`, and `Shift+F5` fetches and reloads, like `F`, even
   while the finder is open. herdr and Claude Code send them when a review is
   called again, so the call no longer types a letter into the finder.

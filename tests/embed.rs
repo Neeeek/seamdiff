@@ -337,6 +337,21 @@ fn finder() {
     insta::assert_snapshot!("finder_f5", host.frame());
 }
 
+/// The text search in Claude Code: `/`, a word, `Enter`; the answer comes
+/// from the background.
+#[test]
+fn search() {
+    let mut host = Host::start(shop(), &[], "120x30");
+    host.frame();
+    host.key("/");
+    host.frame();
+    host.send(json!([{ "type": "key", "key": "sum" }]));
+    host.frame();
+    host.key("return");
+    let found = host.frame_where(|f| f.contains("7 lines"));
+    insta::assert_snapshot!("search_found", found);
+}
+
 #[test]
 fn keys_scroll() {
     let mut host = Host::start(long_repo(), &[], "120x30");

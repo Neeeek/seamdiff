@@ -70,6 +70,9 @@ pub fn draw(app: &mut App, buf: &mut Buffer) {
     if app.finder.is_some() {
         draw_finder(app, buf, area);
     }
+    if app.search.is_some() {
+        draw_search(app, buf, area);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -322,6 +325,7 @@ const HELP: &[(&str, &str)] = &[
     ("t", "show / hide the file tree"),
     ("a", "tree of every file / of the changes"),
     ("o  Ctrl+P", "find a file by name"),
+    ("/", "search the text of every file"),
     ("r  F5", "reload the changes"),
     ("F", "fetch the base from origin, reload (--branch)"),
     ("b  Backspace", "back to the repository list it came from"),
@@ -425,28 +429,30 @@ fn draw_box(buf: &mut Buffer, r: Rect, title: &str) {
 // Finder
 // ---------------------------------------------------------------------------
 
-/// The finder: what is typed, and the files it matches, best first.
-fn draw_finder(app: &mut App, buf: &mut Buffer, area: Rect) {
+/// A window over the review for something typed: its frame, the line typed
+/// on (a prompt, the text, a cursor, `note` on the right) and a rule under
+/// it. Returns the room for the list below, or `None` on a screen too small.
+fn draw_prompt_box(
+    app: &mut App,
+    buf: &mut Buffer,
+    area: Rect,
+    title: &str,
+    typed: &str,
+    note: &str,
+) -> Option<Rect> {
     let w = 100.min(area.width.saturating_sub(4));
     let h = 24.min(area.height.saturating_sub(2));
     if w < 20 || h < 6 {
-        return;
+        return None;
     }
     let r = Rect::new(area.x + (area.width - w) / 2, area.y + 1, w, h);
-    draw_box(buf, r, " Open a file ");
+    draw_box(buf, r, title);
     let list = Rect::new(r.x + 1, r.y + 3, w - 2, h - 4);
     app.geom.finder_box = r;
     app.geom.finder_list = list;
-    let Some(f) = app.finder.as_ref() else { return };
-    let total = app.project.as_ref().map_or(0, |p| p.paths.len());
 
-    // The line typed on: a prompt, the text, a cursor; the count on the right.
     let y = r.y + 1;
-    let mut count = format!("{} of {total}", f.total);
-    if let Some(l) = &f.as_latin {
-        count = format!("as {}  ·  {count}", unicode::reveal(l));
-    }
-    let cw = width(&count) as u16;
+    let nw = width(note) as u16;
     let right = r.right() - 2;
     let x = text(
         buf,
@@ -456,29 +462,45 @@ fn draw_finder(app: &mut App, buf: &mut Buffer, area: Rect) {
         "> ",
         Style::new().fg(ACCENT).bg(PANEL_BG),
     );
-    let room = right.saturating_sub(x + cw + 3) as usize;
-    let typed = truncate_left(&f.query, room.saturating_sub(1));
+    let room = right.saturating_sub(x + nw + 3) as usize;
+    let shown = truncate_left(typed, room.saturating_sub(1));
     let x = text(
         buf,
         x,
         y,
         room as u16,
-        &typed,
+        &shown,
         Style::new().fg(PANEL_FG).bg(PANEL_BG),
     );
     text(buf, x, y, 1, "▏", Style::new().fg(ACCENT).bg(PANEL_BG));
     text(
         buf,
-        right - cw,
+        right.saturating_sub(nw),
         y,
-        cw,
-        &count,
+        nw,
+        note,
         Style::new().fg(PANEL_DIM).bg(PANEL_BG),
     );
     let border = Style::new().fg(PANEL_BORDER).bg(PANEL_BG);
     for x in r.left() + 1..r.right() - 1 {
         buf[(x, r.y + 2)].set_symbol("─").set_style(border);
     }
+    Some(list)
+}
+
+/// The finder: what is typed, and the files it matches, best first.
+fn draw_finder(app: &mut App, buf: &mut Buffer, area: Rect) {
+    let Some(f) = app.finder.as_ref() else { return };
+    let total = app.project.as_ref().map_or(0, |p| p.paths.len());
+    let mut count = format!("{} of {total}", f.total);
+    if let Some(l) = &f.as_latin {
+        count = format!("as {}  ·  {count}", unicode::reveal(l));
+    }
+    let query = f.query.clone();
+    let Some(list) = draw_prompt_box(app, buf, area, " Open a file ", &query, &count) else {
+        return;
+    };
+    let Some(f) = app.finder.as_ref() else { return };
 
     if f.hits.is_empty() {
         let msg = if f.query.is_empty() {
@@ -522,6 +544,131 @@ fn draw_finder(app: &mut App, buf: &mut Buffer, area: Rect) {
             mark,
         );
     }
+}
+
+/// The text search: what is typed, and the lines found.
+fn draw_search(app: &mut App, buf: &mut Buffer, area: Rect) {
+    let Some(s) = app.search.as_ref() else { return };
+    let note = match (&s.running, &s.found) {
+        (Some(_), _) => "searching…".to_string(),
+        (None, Some(Ok(g))) if g.more => format!("the first {} lines", g.hits.len()),
+        (None, Some(Ok(g))) if g.hits.len() == 1 => "1 line".to_string(),
+        (None, Some(Ok(g))) => format!("{} lines", g.hits.len()),
+        (None, Some(Err(_))) => "failed".to_string(),
+        (None, None) => String::new(),
+    };
+    let query = s.query.clone();
+    let Some(list) = draw_prompt_box(app, buf, area, " Search the project ", &query, &note) else {
+        return;
+    };
+    let Some(s) = app.search.as_ref() else { return };
+    let dim = Style::new().fg(PANEL_DIM).bg(PANEL_BG);
+    let g = match &s.found {
+        Some(Ok(g)) => g,
+        Some(Err(e)) => {
+            let msg = truncate_right(e, list.width.saturating_sub(4) as usize);
+            centered(
+                buf,
+                list,
+                &msg,
+                Style::new().fg(STATUS_DELETED).bg(PANEL_BG),
+            );
+            return;
+        }
+        None if s.running.is_some() => return,
+        None => {
+            centered(buf, list, "Enter looks for the text in every file", dim);
+            return;
+        }
+    };
+    if g.hits.is_empty() {
+        centered(buf, list, "No line holds it", dim);
+        return;
+    }
+    let path_w = (list.width as usize * 2 / 5).max(10);
+    for (row, hit) in g
+        .hits
+        .iter()
+        .enumerate()
+        .skip(s.scroll)
+        .take(list.height as usize)
+    {
+        let y = list.y + (row - s.scroll) as u16;
+        let bg = if row == s.sel { SELECTION_BG } else { PANEL_BG };
+        fill(buf, Rect::new(list.x, y, list.width, 1), bg);
+        let status = app
+            .file_at(&hit.path)
+            .map_or(FileStatus::Unchanged, |f| f.status);
+        let place = format!(":{}", hit.line);
+        let room = path_w.saturating_sub(width(&place));
+        let x = text(
+            buf,
+            list.x + 1,
+            y,
+            room as u16,
+            &truncate_left(&hit.path, room),
+            Style::new().fg(status_color(status)).bg(bg),
+        );
+        let x = text(buf, x, y, width(&place) as u16, &place, dim.bg(bg));
+        let x = x.max(list.x + 1 + path_w as u16) + 2;
+        let line = hit.text.replace('\t', " ");
+        let mut line: String = line.trim_start().to_string();
+        let room = list.right().saturating_sub(x + 1) as usize;
+        let mut marks = occurrences(&line, &s.searched);
+        // The start of the line, unless that leaves the text found out:
+        // then from a little before it.
+        if let Some(&first) = marks.first() {
+            let before: String = line.chars().take(first).collect();
+            if width(&before) + s.searched.chars().count() > room {
+                let skip = first.saturating_sub(room / 3);
+                line = format!("…{}", line.chars().skip(skip + 1).collect::<String>());
+                marks = marks.iter().map(|&m| m - skip).collect();
+            }
+        }
+        if width(&line) > room {
+            line = truncate_right(&line, room);
+        }
+        draw_marked(
+            buf,
+            x,
+            y,
+            room as u16,
+            &line,
+            &marks,
+            Style::new().fg(PANEL_FG).bg(bg),
+            Style::new().fg(ACCENT).bg(bg).add_modifier(Modifier::BOLD),
+        );
+    }
+}
+
+/// The indices of the characters of `line` in each place `query` is,
+/// without regard to case unless it holds an upper-case letter (as the
+/// search does).
+fn occurrences(line: &str, query: &str) -> Vec<usize> {
+    let exact = query.chars().any(char::is_uppercase);
+    let fold = |c: char| {
+        if exact {
+            c
+        } else {
+            c.to_lowercase().next().unwrap_or(c)
+        }
+    };
+    let l: Vec<char> = line.chars().map(fold).collect();
+    let q: Vec<char> = query.chars().map(fold).collect();
+    let mut out = Vec::new();
+    if q.is_empty() || q.len() > l.len() {
+        return out;
+    }
+    let mut i = 0;
+    while i + q.len() <= l.len() {
+        if l[i..i + q.len()] == q[..] {
+            out.extend(i..i + q.len());
+            i += q.len();
+        } else {
+            i += 1;
+        }
+    }
+    out
 }
 
 /// Writes `s` in `max` columns, the characters at `marked` (indices of its
@@ -956,8 +1103,18 @@ fn draw_editor(app: &App, buf: &mut Buffer, v: &FileView, side: Side) {
 
         // Line number, padded by one column on both sides.
         fill(buf, Rect::new(nums.x, y, nums.width, 1), bg);
-        let num = format!(" {:>d$} ", ln + 1);
-        let fg = if changed {
+        // The line a search went to, until the view moves.
+        let marked = app
+            .mark
+            .is_some_and(|(s, l, t)| s == side && l == ln && app.top_of(side) == t);
+        let num = if marked {
+            format!("▸{:>d$} ", ln + 1)
+        } else {
+            format!(" {:>d$} ", ln + 1)
+        };
+        let fg = if marked {
+            ACCENT
+        } else if changed {
             LINE_NUMBER_CHANGED
         } else {
             LINE_NUMBER

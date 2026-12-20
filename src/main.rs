@@ -549,8 +549,24 @@ fn dispatch(app: &mut App, msg: Msg) {
         Msg::Input(ev) => app.handle(ev),
         Msg::Highlight(id, done) if id == app.id => app.apply_highlight(done),
         Msg::Fetched(id, result) if id == app.id => app.apply_fetch(result),
+        Msg::Grepped(id, search, found) if id == app.id => app.apply_grep(search, found),
         // For a review left since.
-        Msg::Highlight(..) | Msg::Fetched(..) => {}
+        Msg::Highlight(..) | Msg::Fetched(..) | Msg::Grepped(..) => {}
+    }
+}
+
+/// For snapshots: waits for a text search to finish.
+fn wait_search(app: &mut App, rx: &Receiver<Msg>) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while app.searching() {
+        let now = Instant::now();
+        if now >= deadline {
+            return;
+        }
+        match rx.recv_timeout(deadline - now) {
+            Ok(m) => dispatch(app, m),
+            Err(_) => return,
+        }
     }
 }
 
@@ -673,6 +689,7 @@ fn snapshot(
         for ev in input_events(k).with_context(|| format!("unknown key {k}"))? {
             app.handle(ev);
         }
+        wait_search(app, rx);
         wait_highlight(app, rx);
     }
     let mut buf = Buffer::empty(area);

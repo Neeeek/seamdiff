@@ -319,6 +319,7 @@ seamdiff -h               # all of it
 | `t`                        | show / hide the file tree               |
 | `a`                        | tree of every file / of the changes (below) |
 | `o` `Ctrl+P`               | find a file by name (below)             |
+| `/`                        | search the text of every file (below)   |
 | `r` `F5`                   | reload the changes                      |
 | `F`                        | fetch the base from origin, reload      |
 | `b` `Backspace`            | back to the repository list it came from |
@@ -343,6 +344,13 @@ choose, `Enter` or a click opens, and `Esc`, `Ctrl+G`, `Backspace` on an
 empty line or a click outside closes it. Letters typed with a Cyrillic layout
 on, which find nothing, are read as the keys they are on (`сфке` finds
 `cart`).
+
+`/` searches the text of every file of the version under review (`git grep`,
+in the background): type the text, as it is, not a pattern, and press
+`Enter`. Lower-case text matches either case. The lines found come in a
+list, those of the file on screen first, up to a thousand; `Enter` or a click
+opens one at its line, which stays marked with `▸` until the view moves. `/`
+again shows the last search. It closes as the finder does.
 
 Letter keys also work with a Russian, Ukrainian or Belarusian layout on: the
 key counts, not the letter it types, so `n` is the same key as `т`. (`,` opens

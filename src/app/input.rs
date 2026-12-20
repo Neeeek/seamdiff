@@ -14,6 +14,9 @@ impl App {
         if self.finder.is_some() && self.finder_event(&ev) {
             return;
         }
+        if self.search.is_some() && self.search_event(&ev) {
+            return;
+        }
         match crate::keys::to_latin(ev) {
             Event::Key(k) if k.kind != KeyEventKind::Release => self.key(k),
             Event::Mouse(m) => self.mouse(m),
@@ -47,6 +50,7 @@ impl App {
         if k.code == KeyCode::F(5) {
             self.help = false;
             self.finder = None;
+            self.close_search();
             self.swallow_backspace = false;
             if shift {
                 return self.reload_and_fetch();
@@ -112,6 +116,7 @@ impl App {
             KeyCode::Char('a') if !ctrl => return self.toggle_project(),
             KeyCode::Char('o') if !ctrl => return self.open_finder(),
             KeyCode::Char('p') if ctrl => return self.open_finder(),
+            KeyCode::Char('/') if !ctrl => return self.open_search(),
             KeyCode::Char('w' | 'W') => return self.set_ignore_ws(!self.ignore_ws),
             KeyCode::Char('r') => {
                 if let Err(e) = self.reload() {
