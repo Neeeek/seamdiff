@@ -317,6 +317,7 @@ const HELP: &[(&str, &str)] = &[
     ("f  Tab", "switch between the tree and the diff"),
     ("w", "ignore whitespace on / off"),
     ("t", "show / hide the file tree"),
+    ("a", "tree of every file of the project / of the changes"),
     ("r", "reload the changes"),
     ("F", "fetch the base from origin, reload (--branch)"),
     ("b  Backspace", "back to the repository list it came from"),

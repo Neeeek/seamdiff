@@ -306,3 +306,26 @@ pub fn nested_repo() -> &'static Path {
         dir
     })
 }
+
+/// A repository with folders that hold no changes: `app/main.ts` changed;
+/// `lib/money.ts`, `lib/format/date.ts` and `README.md` as committed.
+pub fn folders_repo() -> &'static Path {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = root().join("folders");
+        fs::create_dir_all(&dir).unwrap();
+        git(&dir, &["init", "-q", "-b", "main"]);
+        write(&dir, "app/main.ts", "start();\n");
+        write(
+            &dir,
+            "lib/money.ts",
+            "export function cents(sum: number): number {\n  return Math.round(sum * 100);\n}\n",
+        );
+        write(&dir, "lib/format/date.ts", "export const day = 1;\n");
+        write(&dir, "README.md", "# Folders\n");
+        git(&dir, &["add", "-A"]);
+        git(&dir, &["commit", "-q", "-m", "Start"]);
+        write(&dir, "app/main.ts", "start();\nstop();\n");
+        dir
+    })
+}

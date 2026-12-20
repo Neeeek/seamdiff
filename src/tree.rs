@@ -377,4 +377,48 @@ mod tests {
         p.toggle(0);
         assert_eq!(p.tree.rows.len(), 3);
     }
+
+    #[test]
+    fn order_of_paths_is_the_tree_order() {
+        let paths = [
+            "b.txt",
+            "A/z.txt",
+            "a/b/c.txt",
+            "a/b.txt",
+            "a/a/x.txt",
+            "README.md",
+            "src/main.rs",
+            "src/app/input.rs",
+            "Src2/x.rs",
+        ];
+        let t = Tree::from_paths(paths, |_| false, |_, _| true);
+        let shown: Vec<&str> = t.order.iter().map(|&i| paths[i]).collect();
+        let mut sorted = paths.to_vec();
+        sorted.sort_by(|a, b| tree_order(a, b));
+        assert_eq!(shown, sorted);
+    }
+
+    #[test]
+    fn marked_folders_start_open() {
+        let paths = ["app/main.ts", "lib/money.ts", "lib/format/date.ts"];
+        let t = Tree::from_paths(paths, |d| d == "app", |_, marked| marked);
+        let rows: Vec<(&str, bool, bool)> = t
+            .rows
+            .iter()
+            .map(|&r| {
+                let n = &t.nodes[r];
+                (n.path.as_str(), n.expanded, n.marked)
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("app", true, true),
+                ("app/main.ts", false, false),
+                ("lib", false, false)
+            ]
+        );
+        assert_eq!(t.open_dirs(), HashSet::from(["app".to_string()]));
+        assert_eq!(t.dirs().len(), 3);
+    }
 }
