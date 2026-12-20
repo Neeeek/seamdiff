@@ -113,7 +113,8 @@ impl FileView {
 pub enum Overlay {
     #[default]
     None,
-    Help,
+    /// The list of keys, scrolled by this many rows.
+    Help(usize),
     Finder(crate::finder::Finder),
     Search(search::Search),
 }
@@ -597,8 +598,16 @@ impl App {
         if let Some(s) = &mut self.last_search {
             s.forget();
         }
-        self.say(format!("Reloaded: {} changed files", self.changed));
+        self.say(format!(
+            "Reloaded: {} changed",
+            crate::render::files(self.changed)
+        ));
         Ok(())
+    }
+
+    /// Whether the files are in a repository (not `--files`).
+    pub fn in_repo(&self) -> bool {
+        self.repo.is_some()
     }
 
     pub fn finder(&self) -> Option<&crate::finder::Finder> {
@@ -626,7 +635,7 @@ impl App {
     /// Shows the help over the review.
     fn show_help(&mut self) {
         self.close_overlay();
-        self.overlay = Overlay::Help;
+        self.overlay = Overlay::Help(0);
     }
 
     /// Shows the file chosen in a window, in the tree that holds it.

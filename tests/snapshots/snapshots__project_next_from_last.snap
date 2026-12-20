@@ -41,7 +41,7 @@ expression: "frame(shop(), & [], \"a G ]\", \"160x40\")"
                                    │
                                    │
                                    │
- Last difference in the last file                                       n/N next/prev change   ]/[ next/prev file   w whitespace   t tree   ? all keys   q quit
+ Last difference in the last file                                                 n/N change   ]/[ file   a all files   o find   / search   ? all keys   q quit
 --- backgrounds
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbcbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb

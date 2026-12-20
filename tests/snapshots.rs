@@ -223,6 +223,8 @@ shot!(finder_wrong_layout_path, [], "o ы к с . с ф к е ю е ы");
 // Too small for the windows: they do not open.
 shot!(finder_too_small, [], "o", "60x7");
 shot!(help_short_screen, [], "?", "120x30");
+// Taller than the screen: it scrolls, and says there is more.
+shot!(help_scrolled, [], "? G", "100x24");
 shot!(shift_f5_fetches, ["--branch"], "s-f5");
 // A long query searched, then edited: the note on the right keeps to its
 // half of the line.

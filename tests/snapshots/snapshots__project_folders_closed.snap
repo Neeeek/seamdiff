@@ -2,7 +2,7 @@
 source: tests/snapshots.rs
 expression: "folders_frame(\"a\")"
 ---
-  ↑  ↓  │  ← 1/1 files →  │ Difference 1 of 1             HEAD (11a5b56)  ↔  Working tree   ?  help
+  ↑  ↓  │  ← 1/1 file →  │ Difference 1 of 1              HEAD (11a5b56)  ↔  Working tree   ?  help
  Project  4 files       │ HEAD (11a5b56)  app/main.ts            Working tree
  ▾ app                  │ start();                        1        1  start();
      main.ts            │                                   ▇▅▃    2  stop();

@@ -326,7 +326,7 @@ seamdiff -h               # all of it
 | `r` `F5`                   | reload the changes                      |
 | `F`                        | fetch the base from origin, reload      |
 | `b` `Backspace`            | back to the repository list it came from |
-| `?` `F1`                   | all keys                                |
+| `?` `F1`                   | all keys (`j` `k` scroll the list)      |
 | `q` `Esc`                  | close                                   |
 
 In the tree, `j` and `k` choose a file, which opens at once, `h` and `l` (or
@@ -341,10 +341,11 @@ colors. Any file opens from it: an unchanged one is shown alone, to be read.
 
 `o` (or `Ctrl+P`) finds a file of the project by name: type a few letters of
 it, in order (`crt` finds `src/cart.ts`); the best matches come first, those
-whose letters start words or stand together and lie in the file's name.
-Lower-case letters match either case, an upper-case one only itself. `↑` `↓`
-choose, `Enter` or a click opens, and `Esc`, `Ctrl+G`, `Backspace` on an
-empty line or a click outside closes it. Letters typed with a Cyrillic layout
+whose letters start words or stand together and lie in the file's name, and
+of equal ones the changed files. Lower-case letters match either case, an
+upper-case one only itself. `↑` `↓` choose, `Enter` or a click opens,
+`Ctrl+W` erases a word and `Ctrl+U` the whole line, and `Esc`, `Ctrl+G`,
+`Backspace` on an empty line or a click outside closes it. Letters typed with a Cyrillic layout
 on, which find nothing, are read as the keys they are on (`сфке` finds
 `cart`).
 
@@ -352,8 +353,10 @@ on, which find nothing, are read as the keys they are on (`сфке` finds
 in the background): type the text, as it is, not a pattern, and press
 `Enter`. Lower-case text matches either case. The lines found come in a
 list, those of the file on screen first, up to a thousand; `Enter` or a click
-opens one at its line, which stays marked with `▸` until the view moves. `/`
-again shows the last search. It closes as the finder does.
+opens one at its line, scrolled sideways to the text found if needed, and the
+line stays marked with `▸` until the view moves. `/` again shows the last
+search; one that ends while the window is closed says so. It closes as the
+finder does.
 
 Letter keys also work with a Russian, Ukrainian or Belarusian layout on: the
 key counts, not the letter it types, so `n` is the same key as `т`. (`,` opens

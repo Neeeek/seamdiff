@@ -41,7 +41,7 @@ expression: "frame(shop(), & [], \"a j j j j j j [\", \"160x40\")"
                                    │   { id: 32, name: "Item 32", price: 96 },             35         35    { id: 1022, name: "Bundle 22", price: 72 },        ▐
                                    │   { id: 33, name: "Item 33", price: 99 },             36         36    { id: 1023, name: "Bundle 23", price: 73 },
                                    │   { id: 34, name: "Item 34", price: 102 },            37         37    { id: 1024, name: "Bundle 24", price: 74 },
- src/catalog.ts                                                         n/N next/prev change   ]/[ next/prev file   w whitespace   t tree   ? all keys   q quit
+ src/catalog.ts                                                                   n/N change   ]/[ file   a all files   o find   / search   ? all keys   q quit
 --- backgrounds
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbcbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb

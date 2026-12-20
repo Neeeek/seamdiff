@@ -144,11 +144,11 @@ impl Finder {
                 .collect();
             return;
         }
-        self.search(paths, &query);
+        self.search(paths, first, &query);
         if self.total == 0 {
             let latin = crate::keys::latin_str(&query);
             if latin != query {
-                self.search(paths, &latin);
+                self.search(paths, first, &latin);
                 if self.total > 0 {
                     self.as_latin = Some(latin);
                 }
@@ -156,7 +156,15 @@ impl Finder {
         }
     }
 
-    fn search(&mut self, paths: &[String], query: &str) {
+    /// Matches `query`; at an equal score, the files of `first` (the
+    /// changed ones) come first, then by path.
+    fn search(&mut self, paths: &[String], first: &[usize], query: &str) {
+        let mut changed = vec![false; paths.len()];
+        for &i in first {
+            if let Some(c) = changed.get_mut(i) {
+                *c = true;
+            }
+        }
         let mut hits: Vec<Hit> = paths
             .iter()
             .enumerate()
@@ -172,6 +180,7 @@ impl Finder {
         hits.sort_by(|a, b| {
             b.score
                 .cmp(&a.score)
+                .then_with(|| changed[b.item].cmp(&changed[a.item]))
                 .then_with(|| paths[a.item].cmp(&paths[b.item]))
         });
         hits.truncate(KEEP);
@@ -244,6 +253,19 @@ mod tests {
     #[test]
     fn equal_scores_go_by_path() {
         assert_eq!(best("a", &["b/a", "a/a"]), ["a/a", "b/a"]);
+    }
+
+    #[test]
+    fn changed_files_first_at_an_equal_score() {
+        let paths: Vec<String> = ["a/cart.ts", "b/cart.ts", "c/cart.ts"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let mut f = Finder::default();
+        f.prompt.query = "cart".into();
+        f.update(&paths, &[2]);
+        let items: Vec<usize> = f.hits.iter().map(|h| h.item).collect();
+        assert_eq!(items, [2, 0, 1]);
     }
 
     #[test]

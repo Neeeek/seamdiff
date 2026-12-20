@@ -2,7 +2,7 @@
 source: tests/snapshots.rs
 expression: "files_frame(\"\")"
 ---
-  ↑  ↓  │  ← 1/1 files →  │ Difference 1 of 5                                                               ~/pair/old/cart.ts  ↔  ~/pair/new/cart.ts   ?  help
+  ↑  ↓  │  ← 1/1 file →  │ Difference 1 of 5                                                                ~/pair/old/cart.ts  ↔  ~/pair/new/cart.ts   ?  help
  ~/pair/old/cart.ts  cart.ts                                                      ▎~/pair/new/cart.ts
  import { items } from "./catalog";                                       1          1  import { items } from "./catalog";
                                                                           2 ▇▅▂      2  import { coupon } from "./coupon";                                     ▐
@@ -41,7 +41,7 @@ expression: "files_frame(\"\")"
                                                                                                                                                                ▐
                                                                                                                                                                ▐
 
- cart.ts                                                                n/N next/prev change   ]/[ next/prev file   w whitespace   t tree   ? all keys   q quit
+ cart.ts                                                                          n/N change   ]/[ file   a all files   o find   / search   ? all keys   q quit
 --- backgrounds
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb

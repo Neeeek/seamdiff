@@ -2,7 +2,7 @@
 source: tests/snapshots.rs
 expression: "frame(&dir, &[], \"\", \"100x20\")"
 ---
-  ↑  ↓  │  ← 1/1 files →  │ Difference 1 of 1               (no commits)  ↔  Working tree   ?  help
+  ↑  ↓  │  ← 1/1 file →  │ Difference 1 of 1                (no commits)  ↔  Working tree   ?  help
 ▎ NEW FILE (untracked)   hello.txt                                             only in Working tree
    1  hello
 

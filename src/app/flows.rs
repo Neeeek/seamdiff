@@ -368,3 +368,31 @@ fn grep_with_unreadable_files() {
     assert!(none.hits.is_empty());
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
 }
+
+/// A search done while its window is closed says so.
+#[test]
+fn a_search_done_says_so() {
+    let dir = repo(&[("a.txt", "needle\n")]);
+    let (mut app, rx) = review(&dir);
+    keys(&mut app, "/needle⏎⎋");
+    answer(&mut app, &rx);
+    assert_eq!(
+        app.flash.as_deref(),
+        Some("Search done: 1 line, / shows it")
+    );
+}
+
+/// Going to a line found far to the right scrolls sideways to it.
+#[test]
+fn a_line_found_far_right() {
+    let line = format!("{}needle\n", "\tx".repeat(100));
+    let dir = repo(&[("a.txt", &line), ("b.txt", "b\n")]);
+    fs::write(dir.join("b.txt"), "changed\n").unwrap();
+    let (mut app, rx) = review(&dir);
+    keys(&mut app, "/needle⏎");
+    answer(&mut app, &rx);
+    keys(&mut app, "⏎");
+    let frame = draw(&mut app);
+    assert!(app.hscroll > 0);
+    assert!(frame.contains("needle"), "{frame}");
+}

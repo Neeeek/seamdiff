@@ -6,6 +6,7 @@ use ratatui::crossterm::event::{
     Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
 };
 use ratatui::layout::{Position, Rect};
+use unicode_segmentation::UnicodeSegmentation;
 
 /// The most characters a query holds.
 const QUERY_MAX: usize = 256;
@@ -87,6 +88,18 @@ impl Prompt {
         }
     }
 
+    /// Erases the last character as shown (`é` written as `e` and an accent
+    /// goes whole); on an empty query, closes.
+    fn erase(&mut self) -> Action {
+        match self.query.graphemes(true).next_back() {
+            Some(g) => {
+                self.query.truncate(self.query.len() - g.len());
+                Action::Edited
+            }
+            None => Action::CloseHeld,
+        }
+    }
+
     /// Back to the top of the list, for new results.
     pub fn rewind(&mut self) {
         self.sel = 0;
@@ -118,6 +131,17 @@ impl Prompt {
                             self.query.clear();
                             Action::Edited
                         }
+                        // The word before the cursor, and the spaces after it.
+                        KeyCode::Char('w') => {
+                            let kept = self
+                                .query
+                                .trim_end()
+                                .trim_end_matches(|c: char| !c.is_whitespace());
+                            self.query.truncate(kept.len());
+                            Action::Edited
+                        }
+                        // Backspace, as some terminals send it.
+                        KeyCode::Char('h') => self.erase(),
                         KeyCode::Char('p' | 'k') => move_by(self, -1),
                         KeyCode::Char('n' | 'j') => move_by(self, 1),
                         _ => Action::Nothing,
@@ -131,10 +155,7 @@ impl Prompt {
                     }
                     KeyCode::Esc => Action::Close,
                     KeyCode::Enter => Action::Enter(self.sel),
-                    KeyCode::Backspace => match self.query.pop() {
-                        Some(_) => Action::Edited,
-                        None => Action::CloseHeld,
-                    },
+                    KeyCode::Backspace => self.erase(),
                     KeyCode::Up => move_by(self, -1),
                     KeyCode::Down => move_by(self, 1),
                     KeyCode::PageUp => move_by(self, -page),
@@ -208,6 +229,15 @@ mod tests {
         assert_eq!(p.query, "");
         let back = key(KeyCode::Backspace, none);
         assert_eq!(p.read(&back, 0, PLACE), Action::CloseHeld);
+        p.type_text("src/cart  cafe\u{301}");
+        p.read(&back, 0, PLACE);
+        assert_eq!(p.query, "src/cart  caf");
+        let ctrl_w = key(KeyCode::Char('w'), KeyModifiers::CONTROL);
+        p.read(&ctrl_w, 0, PLACE);
+        assert_eq!(p.query, "src/cart  ");
+        p.read(&ctrl_w, 0, PLACE);
+        assert_eq!(p.query, "");
+        p.query.clear();
         p.type_text(&"x".repeat(1000));
         assert_eq!(p.query.len(), QUERY_MAX);
     }

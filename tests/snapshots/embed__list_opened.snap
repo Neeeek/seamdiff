@@ -2,7 +2,7 @@
 source: tests/embed.rs
 expression: opened
 ---
-  ↑  ↓  │  ← 1/1 files →  │ Difference 1 of 1             HEAD (7bec92d)  ↔  Working tree   ?  help
+  ↑  ↓  │  ← 1/1 file →  │ Difference 1 of 1              HEAD (7bec92d)  ↔  Working tree   ?  help
  HEAD (7bec92d)  a.txt                             ▎Working tree
  a                                           1        1  b                                         ▐
                                                                                                    ▐

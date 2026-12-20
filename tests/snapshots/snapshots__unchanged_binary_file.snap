@@ -2,7 +2,7 @@
 source: tests/snapshots.rs
 expression: "frame(&dir, &[], \"a k\", \"100x8\")"
 ---
-  ↑  ↓  │  ← –/1 files →  │ Unchanged                     HEAD (dff8c16)  ↔  Working tree   ?  help
+  ↑  ↓  │  ← –/1 file →  │ Unchanged                      HEAD (dff8c16)  ↔  Working tree   ?  help
  Project  2 files       │  logo.bin                                                    Working tree
    logo.bin             │
    notes.txt            │                                  Binary file, 5 B

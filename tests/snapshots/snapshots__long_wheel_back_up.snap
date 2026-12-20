@@ -2,7 +2,7 @@
 source: tests/snapshots.rs
 expression: "catalog_frame(\"pgdn wheel-up:40,20\")"
 ---
-  ↑  ↓  │  ← 1/1 files →  │ 3 differences                                                                             HEAD (afe717a)  ↔  Working tree   ?  help
+  ↑  ↓  │  ← 1/1 file →  │ 3 differences                                                                              HEAD (afe717a)  ↔  Working tree   ?  help
  HEAD (afe717a)  catalog.ts                                                       ▎Working tree
  export const items = [                                                   3         33    { id: 1020, name: "Bundle 20", price: 70 },
    { id: 1, name: "Item 1", price: 3 },                                   4         34    { id: 1021, name: "Bundle 21", price: 71 },                          ▐
@@ -41,7 +41,7 @@ expression: "catalog_frame(\"pgdn wheel-up:40,20\")"
    { id: 34, name: "Item 34", price: 102 },                              37         67    { id: 34, name: "Item 34", price: 102 },                             ▐
    { id: 35, name: "Item 35", price: 105 },                              38         68    { id: 35, name: "Item 35", price: 105 },
    { id: 36, name: "Item 36", price: 108 },                              39         69    { id: 36, name: "Item 36", price: 108 },
- catalog.ts                                                             n/N next/prev change   ]/[ next/prev file   w whitespace   t tree   ? all keys   q quit
+ catalog.ts                                                                       n/N change   ]/[ file   a all files   o find   / search   ? all keys   q quit
 --- backgrounds
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb

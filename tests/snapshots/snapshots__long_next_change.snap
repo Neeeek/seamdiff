@@ -2,7 +2,7 @@
 source: tests/snapshots.rs
 expression: "catalog_frame(\"n\")"
 ---
-  ↑  ↓  │  ← 1/1 files →  │ Difference 2 of 3                                                                         HEAD (afe717a)  ↔  Working tree   ?  help
+  ↑  ↓  │  ← 1/1 file →  │ Difference 2 of 3                                                                          HEAD (afe717a)  ↔  Working tree   ?  help
  HEAD (afe717a)  catalog.ts                                                       ▎Working tree
    { id: 108, name: "Item 108", price: 324 },                           111        141    { id: 108, name: "Item 108", price: 324 },
    { id: 109, name: "Item 109", price: 327 },                           112        142    { id: 109, name: "Item 109", price: 327 },                           ▐
@@ -41,7 +41,7 @@ expression: "catalog_frame(\"n\")"
    { id: 142, name: "Item 142", price: 426 },                           145        175    { id: 142, name: "Item 142", price: 426 },                           ▐
    { id: 143, name: "Item 143", price: 429 },                           146        176    { id: 143, name: "Item 143", price: 429 },
    { id: 144, name: "Item 144", price: 432 },                           147        177    { id: 144, name: "Item 144", price: 432 },
- catalog.ts                                                             n/N next/prev change   ]/[ next/prev file   w whitespace   t tree   ? all keys   q quit
+ catalog.ts                                                                       n/N change   ]/[ file   a all files   o find   / search   ? all keys   q quit
 --- backgrounds
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb

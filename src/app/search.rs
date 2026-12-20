@@ -106,6 +106,7 @@ impl App {
     /// first.
     pub fn apply_grep(&mut self, id: u64, found: Result<Grep, String>) {
         let current = self.file().map(|f| f.path.clone());
+        let closed = self.last_search.as_ref().is_some_and(|s| s.id == id);
         let open = match &mut self.overlay {
             Overlay::Search(s) => Some(s),
             _ => None,
@@ -125,6 +126,16 @@ impl App {
             }
             g
         }));
+        // Done while its window was closed: say so.
+        if closed {
+            let msg = match &s.found {
+                Some(Ok(g)) if g.hits.len() == 1 => "Search done: 1 line, / shows it".to_string(),
+                Some(Ok(g)) if g.hits.is_empty() => "Search done: no line holds it".to_string(),
+                Some(Ok(g)) => format!("Search done: {} lines, / shows them", g.hits.len()),
+                _ => "Search failed: / shows why".to_string(),
+            };
+            self.say(msg);
+        }
     }
 
     /// Whether a search is under way (for `--snapshot`, which waits).
@@ -142,9 +153,40 @@ impl App {
             _ => None,
         };
         let Some(hit) = hit else { return };
+        let searched = self
+            .search()
+            .map(|s| s.searched.clone())
+            .unwrap_or_default();
         self.close_overlay();
         self.show_file(&hit.path);
         self.goto_line(hit.line.saturating_sub(1));
+        // Sideways to the text found, if it is past the right edge.
+        let at = crate::render::occurrences(&hit.text, &searched)
+            .first()
+            .copied();
+        if let Some(at) = at
+            && self.mark.is_some()
+        {
+            self.show_column(&hit.text, at, searched.chars().count());
+        }
+    }
+
+    /// Scrolls sideways so that the characters `at..at + len` of `line` (a
+    /// line of the side on show) are in view, a third of the way in.
+    fn show_column(&mut self, line: &str, at: usize, len: usize) {
+        let side = self.single().unwrap_or(Side::Right);
+        let code = match side {
+            Side::Left => self.geom.left_code,
+            Side::Right => self.geom.right_code,
+        };
+        let room = code.width.saturating_sub(1) as usize;
+        let start = crate::render::column_of(line, at);
+        let end = crate::render::column_of(line, at + len);
+        self.hscroll = if end <= room {
+            0
+        } else {
+            start.saturating_sub(room / 3)
+        };
     }
 
     /// Scrolls the right side so that `line` (from 0) is at the anchor, and
