@@ -3,6 +3,7 @@
 mod find;
 mod input;
 mod project;
+mod search;
 
 use project::Project;
 pub use project::TreeMode;
@@ -31,6 +32,8 @@ pub enum Msg {
     Highlight(u64, highlight::Done),
     /// A `--fetch` finished: the ref it updated, or why it could not.
     Fetched(u64, Result<String, String>),
+    /// A text search finished: the review, the search, what it found.
+    Grepped(u64, u64, Result<git::Grep, String>),
 }
 
 /// Fetching the base of a `--branch` review from origin.
@@ -232,6 +235,12 @@ pub struct App {
     /// The finder was closed by `Backspace` on an empty line: one more,
     /// held down, does not go back to the repository list.
     swallow_backspace: bool,
+    /// The text search, while its window is open, and the last one.
+    pub search: Option<search::Search>,
+    last_search: Option<search::Search>,
+    /// A line a search went to: side, line, and the scroll it was shown at;
+    /// marked until the view moves.
+    pub mark: Option<(Side, usize, isize)>,
     pub current: Option<usize>,
     views: HashMap<usize, FileView>,
     pub focus: Focus,
@@ -320,6 +329,9 @@ impl App {
             recent_plain: VecDeque::new(),
             finder: None,
             swallow_backspace: false,
+            search: None,
+            last_search: None,
+            mark: None,
             current: None,
             views: HashMap::new(),
             focus: Focus::Diff,

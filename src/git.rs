@@ -1,10 +1,11 @@
 //! Everything that talks to git: which files changed and their two versions.
 
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -12,6 +13,28 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, anyhow, bail};
 
 pub const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
+
+/// The most lines a text search returns.
+pub const GREP_MAX: usize = 1000;
+/// The longest line of a search result kept, in bytes.
+const GREP_LINE_MAX: usize = 300;
+
+/// A line found by a text search.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GrepHit {
+    pub path: String,
+    /// From 1.
+    pub line: usize,
+    pub text: String,
+}
+
+/// What a text search found: the first `GREP_MAX` lines, and whether there
+/// were more.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Grep {
+    pub hits: Vec<GrepHit>,
+    pub more: bool,
+}
 
 /// How long `--fetch` waits for the remote.
 const FETCH_TIMEOUT: Duration = Duration::from_secs(60);
@@ -498,6 +521,113 @@ impl Repo {
         Ok(project_paths(&out))
     }
 
+    /// The `git grep` that looks for `query` (as it is, not a pattern) in
+    /// `src`; `None` where there is nothing to look in. The repository's
+    /// own settings could change what it prints (`grep.column`) or make it
+    /// fail (`submodule.recurse` with `--untracked`): they are overridden.
+    fn grep_command(&self, src: &Source, query: &str) -> Option<Command> {
+        let mut c = git_cmd(&self.root);
+        // -i folds Cyrillic and other letters only in a UTF-8 locale.
+        c.env("LC_ALL", "C.UTF-8")
+            .args(["-c", "grep.column=false", "grep", "-n", "-I", "-z", "-F"])
+            .args(["--no-color", "--no-textconv", "--no-recurse-submodules"])
+            .arg("--full-name");
+        if !query.chars().any(char::is_uppercase) {
+            c.arg("-i");
+        }
+        match src {
+            Source::Worktree => c.args(["--untracked", "--exclude-standard"]),
+            Source::Index => c.arg("--cached"),
+            Source::Rev { .. } => &mut c,
+            Source::File(_) => return None,
+        };
+        c.arg("-e").arg(query);
+        if let Source::Rev { rev, .. } = src {
+            c.arg(rev);
+        }
+        c.arg("--");
+        Some(c)
+    }
+
+    /// Looks for `query` in the files of `src`, the version under review.
+    /// Stops early, killing git, when `stop` is set.
+    pub fn grep(
+        &self,
+        src: &Source,
+        query: &str,
+        stop: &AtomicBool,
+    ) -> std::result::Result<Grep, String> {
+        let query = query.lines().next().unwrap_or_default();
+        let Some(mut cmd) = self.grep_command(src, query).filter(|_| !query.is_empty()) else {
+            return Ok(Grep::default());
+        };
+        let prefix = match src {
+            Source::Rev { rev, .. } => format!("{rev}:"),
+            _ => String::new(),
+        };
+        let mut child = cmd
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("cannot run git: {e}"))?;
+        let stdout = child.stdout.take();
+        let mut stderr = child.stderr.take();
+        let err = thread::spawn(move || {
+            let mut s = String::new();
+            if let Some(e) = stderr.as_mut() {
+                let _ = e.take(4096).read_to_string(&mut s);
+            }
+            s
+        });
+        // Read in a thread of its own, so that a search taking long can be
+        // stopped between lines.
+        let (tx, rx) = mpsc::channel();
+        let reader = thread::spawn(move || {
+            if let Some(out) = stdout {
+                let mut r = BufReader::new(out);
+                while let Some(hit) = read_hit(&mut r) {
+                    if tx.send(hit).is_err() {
+                        break;
+                    }
+                }
+            }
+        });
+        let mut found = Grep::default();
+        let mut killed = false;
+        loop {
+            if stop.load(Ordering::Relaxed) {
+                let _ = child.kill();
+                killed = true;
+                break;
+            }
+            match rx.recv_timeout(Duration::from_millis(50)) {
+                Ok(mut hit) => {
+                    if found.hits.len() == GREP_MAX {
+                        found.more = true;
+                        let _ = child.kill();
+                        killed = true;
+                        break;
+                    }
+                    if let Some(p) = hit.path.strip_prefix(&prefix) {
+                        hit.path = p.to_string();
+                    }
+                    found.hits.push(hit);
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        }
+        drop(rx);
+        let status = child.wait().map_err(|e| e.to_string())?;
+        let _ = reader.join();
+        let err = err.join().unwrap_or_default();
+        // 1: nothing found.
+        if killed || status.success() || status.code() == Some(1) && err.trim().is_empty() {
+            return Ok(found);
+        }
+        Err(fetch_error(&err).unwrap_or_else(|| format!("git grep failed ({status})")))
+    }
+
     pub fn read(&self, src: &Source, path: &str) -> Content {
         match src {
             Source::Worktree => read_file(&self.root.join(path)),
@@ -619,6 +749,30 @@ pub fn split_lines(s: &str) -> Vec<String> {
         .collect()
 }
 
+/// One line of `git grep -n -z`: `path\0line\0text\n`; a long text is cut.
+fn read_hit(r: &mut impl BufRead) -> Option<GrepHit> {
+    let mut field = |end: u8| -> Option<Vec<u8>> {
+        let mut buf = Vec::new();
+        let n = r.read_until(end, &mut buf).ok()?;
+        if n == 0 {
+            return None;
+        }
+        if buf.last() == Some(&end) {
+            buf.pop();
+        }
+        Some(buf)
+    };
+    let path = String::from_utf8_lossy(&field(0)?).into_owned();
+    let line = String::from_utf8_lossy(&field(0)?).trim().parse().ok()?;
+    let mut text = field(b'\n')?;
+    if text.len() > GREP_LINE_MAX {
+        text.truncate(GREP_LINE_MAX);
+    }
+    // A character cut in two is replaced, the rest kept.
+    let text = String::from_utf8_lossy(&text).into_owned();
+    Some(GrepHit { path, line, text })
+}
+
 /// The paths in the output of `git ls-files -z` / `ls-tree -z`: without the
 /// slash a repository inside ends with, each once (a conflict lists a path
 /// for each stage), sorted.
@@ -637,6 +791,27 @@ fn project_paths(out: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grep_lines() {
+        let out = b"src/cart.ts\x001\x00let total = 1;\nweird\nname:x.md\x0012\x00a\xffb\n";
+        let mut r = &out[..];
+        assert_eq!(
+            read_hit(&mut r),
+            Some(GrepHit {
+                path: "src/cart.ts".into(),
+                line: 1,
+                text: "let total = 1;".into()
+            })
+        );
+        let hit = read_hit(&mut r).unwrap();
+        assert_eq!((hit.path.as_str(), hit.line), ("weird\nname:x.md", 12));
+        assert_eq!(hit.text, "a\u{fffd}b");
+        assert_eq!(read_hit(&mut r), None);
+
+        let long = [b"a.txt\x007\x00".as_slice(), &[b'x'; 1000], b"\n"].concat();
+        assert_eq!(read_hit(&mut &long[..]).unwrap().text.len(), GREP_LINE_MAX);
+    }
 
     #[test]
     fn project_paths_are_clean() {

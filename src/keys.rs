@@ -7,8 +7,8 @@ use ratatui::crossterm::event::{Event, KeyCode};
 /// The event with a Cyrillic letter replaced by the Latin letter or bracket
 /// of its key; any other event as it is. Upper case stays upper case.
 ///
-/// A comma becomes `?`: that is what the `?` key types in the Russian PC
-/// layout, and no key binding uses a comma.
+/// A comma becomes `?` and a full stop `/`: that is what the `?` and `/`
+/// keys type in the Russian PC layout, and no key binding uses either.
 pub fn to_latin(ev: Event) -> Event {
     match ev {
         Event::Key(mut k) => {
@@ -63,6 +63,7 @@ fn latin(c: char) -> char {
         'т' => 'n',
         'ь' => 'm',
         ',' => '?',
+        '.' => '/',
         _ => return c,
     };
     if c == lower {
@@ -85,7 +86,7 @@ mod tests {
         assert_eq!(typed("ячсмить"), "zxcvbnm");
         assert_eq!(typed("ТАПЦ"), "NFGW");
         assert_eq!(typed("іїў"), "s]o");
-        assert_eq!(typed(","), "?");
+        assert_eq!(typed(",."), "?/");
         // Everything else is itself.
         assert_eq!(typed("nNqG[]?0 éж"), "nNqG[]?0 éж");
         assert_eq!(latin_str("сфке,ыкс"), "cart,src");
