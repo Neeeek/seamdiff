@@ -15,7 +15,7 @@ use ratatui::layout::{Position, Rect};
 use crate::git::{self, ChangedFile, Content, Repo, Source, Spec};
 use crate::highlight::{self, Highlighted};
 use crate::model::{Block, LineMap, Side, compute_blocks};
-use crate::tree::Tree;
+use crate::tree::{Tree, TreePane};
 
 pub const NO_BLOCK: u32 = u32::MAX;
 
@@ -204,7 +204,10 @@ pub struct App {
     repo: Option<Repo>,
     pub spec: Spec,
     pub files: Vec<ChangedFile>,
-    pub tree: Tree,
+    /// The tree of the changed files.
+    pub changes: TreePane,
+    /// How many of `files` came from the list of changes.
+    pub changed: usize,
     pub current: Option<usize>,
     views: HashMap<usize, FileView>,
     pub focus: Focus,
@@ -216,8 +219,6 @@ pub struct App {
     pub kb_side: Side,
     pub show_tree: bool,
     pub ignore_ws: bool,
-    pub tree_sel: usize,
-    pub tree_scroll: usize,
     /// The difference reached with next / previous, while the view stays put.
     nav: Option<(usize, Side, isize)>,
     pub help: bool,
@@ -272,12 +273,14 @@ impl App {
         hl_jobs: Sender<highlight::Job>,
         msgs: Sender<Msg>,
     ) -> App {
-        let tree = Tree::build(&files);
+        let changes = TreePane::new(Tree::build(&files));
+        let changed = files.len();
         let mut app = App {
             repo,
             spec,
             files,
-            tree,
+            changes,
+            changed,
             current: None,
             views: HashMap::new(),
             focus: Focus::Diff,
@@ -287,8 +290,6 @@ impl App {
             kb_side: Side::Right,
             show_tree: true,
             ignore_ws,
-            tree_sel: 0,
-            tree_scroll: 0,
             nav: None,
             help: false,
             flash: None,
@@ -305,7 +306,7 @@ impl App {
             fetch: Fetch::Idle,
             msgs,
         };
-        if app.files.len() <= 1 {
+        if app.changed <= 1 {
             app.show_tree = false;
         }
         app
@@ -315,7 +316,7 @@ impl App {
     /// the first difference lands where it should.
     pub fn start(&mut self, area: Rect) {
         self.set_area(area);
-        if let Some(&first) = self.tree.order.first() {
+        if let Some(&first) = self.changes.tree.order.first() {
             self.open(first);
         }
     }
@@ -460,8 +461,8 @@ impl App {
             v.rebuild(ws);
         }
         self.current = Some(idx);
-        if let Some(row) = self.tree.reveal(idx) {
-            self.tree_sel = row;
+        if let Some(row) = self.pane_mut().tree.reveal(idx) {
+            self.pane_mut().sel = row;
             self.keep_tree_selection_visible();
         }
         self.relayout();
@@ -484,10 +485,14 @@ impl App {
         self.generation += 1;
         self.views.clear();
         self.files = files;
-        self.tree = Tree::build(&self.files);
+        self.changed = self.files.len();
+        self.changes = TreePane {
+            tree: Tree::build(&self.files),
+            ..std::mem::take(&mut self.changes)
+        };
         self.current = None;
         let kept = keep.and_then(|p| self.files.iter().position(|f| f.path == p));
-        if let Some(idx) = kept.or_else(|| self.tree.order.first().copied()) {
+        if let Some(idx) = kept.or_else(|| self.changes.tree.order.first().copied()) {
             self.open(idx);
             if kept.is_some() {
                 // Same file as before: stay where the reader was.
@@ -496,7 +501,7 @@ impl App {
                 self.nav = None;
             }
         }
-        self.say(format!("Reloaded: {} changed files", self.files.len()));
+        self.say(format!("Reloaded: {} changed files", self.changed));
         Ok(())
     }
 
@@ -754,7 +759,7 @@ impl App {
 
     /// Opens the next / previous file in tree order.
     pub fn step_file(&mut self, dir: isize, last_diff: bool) {
-        let order = &self.tree.order;
+        let order = &self.changes.tree.order;
         if order.is_empty() {
             return;
         }
@@ -788,23 +793,30 @@ impl App {
     // Tree
     // ------------------------------------------------------------------
 
+    /// The tree in the side panel.
+    pub fn pane(&self) -> &TreePane {
+        &self.changes
+    }
+
+    pub fn pane_mut(&mut self) -> &mut TreePane {
+        &mut self.changes
+    }
+
     pub fn keep_tree_selection_visible(&mut self) {
-        let h = self.geom.tree.height.max(1) as usize;
-        if self.tree_sel < self.tree_scroll {
-            self.tree_scroll = self.tree_sel;
-        } else if self.tree_sel >= self.tree_scroll + h {
-            self.tree_scroll = self.tree_sel + 1 - h;
-        }
+        let h = self.geom.tree.height as usize;
+        self.pane_mut().keep_visible(h);
     }
 
     fn tree_select(&mut self, row: usize) {
-        if self.tree.rows.is_empty() {
+        let pane = self.pane_mut();
+        if pane.tree.rows.is_empty() {
             return;
         }
-        self.tree_sel = row.min(self.tree.rows.len() - 1);
+        pane.sel = row.min(pane.tree.rows.len() - 1);
+        let id = pane.tree.rows[pane.sel];
+        let file = pane.tree.nodes[id].file;
         self.keep_tree_selection_visible();
-        let id = self.tree.rows[self.tree_sel];
-        if let Some(f) = self.tree.nodes[id].file
+        if let Some(f) = file
             && self.current != Some(f)
         {
             self.open(f);

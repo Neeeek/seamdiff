@@ -26,6 +26,59 @@ pub struct Tree {
     pub order: Vec<usize>,
 }
 
+/// A tree as shown in the side panel: the selected row and the first row
+/// on screen.
+#[derive(Debug, Default)]
+pub struct TreePane {
+    pub tree: Tree,
+    pub sel: usize,
+    pub scroll: usize,
+}
+
+impl TreePane {
+    pub fn new(tree: Tree) -> TreePane {
+        TreePane {
+            tree,
+            sel: 0,
+            scroll: 0,
+        }
+    }
+
+    /// Scrolls so that the selected row is among the `height` on screen.
+    pub fn keep_visible(&mut self, height: usize) {
+        let h = height.max(1);
+        if self.sel < self.scroll {
+            self.scroll = self.sel;
+        } else if self.sel >= self.scroll + h {
+            self.scroll = self.sel + 1 - h;
+        }
+    }
+
+    /// Scrolls by `delta` rows, keeping `height` rows filled when it can.
+    pub fn scroll_by(&mut self, delta: isize, height: usize) {
+        let max = self.tree.rows.len().saturating_sub(height);
+        self.scroll = (self.scroll as isize + delta).clamp(0, max as isize) as usize;
+    }
+
+    /// Whether the selected row is a folder that is open.
+    pub fn selected_is_open(&self) -> bool {
+        self.tree.is_dir(self.sel)
+            && self
+                .tree
+                .rows
+                .get(self.sel)
+                .is_some_and(|&id| self.tree.nodes[id].expanded)
+    }
+
+    /// Opens a closed folder or closes an open one.
+    pub fn toggle(&mut self, row: usize) {
+        if let Some(&id) = self.tree.rows.get(row) {
+            let open = self.tree.nodes[id].expanded;
+            self.tree.set_expanded(row, !open);
+        }
+    }
+}
+
 #[derive(Default)]
 struct Dir {
     dirs: BTreeMap<String, Dir>,
@@ -208,5 +261,32 @@ mod tests {
             ]
         );
         assert_eq!(t.order, vec![1, 0, 2]);
+    }
+
+    #[test]
+    fn pane_scrolls_to_the_selection() {
+        let files: Vec<_> = (0..10).map(|i| f(&format!("f{i}.txt"))).collect();
+        let mut p = TreePane::new(Tree::build(&files));
+        p.sel = 7;
+        p.keep_visible(3);
+        assert_eq!(p.scroll, 5);
+        p.sel = 2;
+        p.keep_visible(3);
+        assert_eq!(p.scroll, 2);
+        p.scroll_by(100, 3);
+        assert_eq!(p.scroll, 7);
+        p.scroll_by(-100, 3);
+        assert_eq!(p.scroll, 0);
+    }
+
+    #[test]
+    fn pane_folds_a_folder() {
+        let mut p = TreePane::new(Tree::build(&[f("src/a.ts"), f("src/b.ts")]));
+        assert!(p.selected_is_open());
+        p.toggle(0);
+        assert!(!p.selected_is_open());
+        assert_eq!(p.tree.rows.len(), 1);
+        p.toggle(0);
+        assert_eq!(p.tree.rows.len(), 3);
     }
 }

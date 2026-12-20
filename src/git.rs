@@ -42,14 +42,27 @@ impl FileStatus {
     }
 
     pub fn has_left(self) -> bool {
-        !matches!(
-            self,
-            FileStatus::Added | FileStatus::Untracked | FileStatus::Copied
-        )
+        match self {
+            FileStatus::Added | FileStatus::Untracked | FileStatus::Copied => false,
+            FileStatus::Modified
+            | FileStatus::Deleted
+            | FileStatus::Renamed
+            | FileStatus::TypeChanged
+            | FileStatus::Unmerged => true,
+        }
     }
 
     pub fn has_right(self) -> bool {
-        self != FileStatus::Deleted
+        match self {
+            FileStatus::Deleted => false,
+            FileStatus::Modified
+            | FileStatus::Added
+            | FileStatus::Renamed
+            | FileStatus::Copied
+            | FileStatus::TypeChanged
+            | FileStatus::Unmerged
+            | FileStatus::Untracked => true,
+        }
     }
 }
 
