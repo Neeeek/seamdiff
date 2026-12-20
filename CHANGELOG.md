@@ -6,6 +6,15 @@ Notable changes to SeamDiff. The format follows
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-20
+
+### Fixed
+
+- After a reload (`r`, `F5`) the status bar read as if files had just been
+  updated ("1 file changed") each time. It now says how the files with
+  changes compare with before: "the same 1 file with changes", or how many
+  are new and how many no longer have changes.
+
 ## [0.8.0] - 2026-12-20
 
 ### Added
@@ -215,7 +224,8 @@ First public release.
   characters, size limits, no `core.fsmonitor`, and a check that a reused pane
   still runs the viewer.
 
-[Unreleased]: https://github.com/Neeeek/seamdiff/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/Neeeek/seamdiff/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/Neeeek/seamdiff/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/Neeeek/seamdiff/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Neeeek/seamdiff/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Neeeek/seamdiff/compare/v0.5.0...v0.6.0

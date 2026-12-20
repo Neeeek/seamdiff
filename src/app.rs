@@ -10,7 +10,7 @@ mod search;
 use project::Project;
 pub use project::TreeMode;
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
 use std::thread;
@@ -553,6 +553,10 @@ impl App {
             return Ok(());
         };
         let files = repo.changes(&self.spec)?;
+        let before: HashSet<String> = self.files[..self.changed]
+            .iter()
+            .map(|f| f.path.clone())
+            .collect();
         let keep = self.file().map(|f| f.path.clone());
         let (master, top) = (self.master, self.top);
         self.generation += 1;
@@ -598,10 +602,8 @@ impl App {
         if let Some(s) = &mut self.last_search {
             s.forget();
         }
-        self.say(format!(
-            "Reloaded: {} changed",
-            crate::render::files(self.changed)
-        ));
+        let msg = reload_message(&before, &self.files[..self.changed]);
+        self.say(msg);
         Ok(())
     }
 
@@ -981,6 +983,29 @@ impl App {
         self.keep_tree_selection_visible();
         if let Some(leaf) = file {
             self.open_leaf(leaf);
+        }
+    }
+}
+
+/// What a reload says: how many files have changes, and how that set
+/// differs from the one before (the text within a file is not compared).
+fn reload_message(before: &HashSet<String>, now: &[ChangedFile]) -> String {
+    let new = now.iter().filter(|f| !before.contains(&f.path)).count();
+    let gone = before.len() + new - now.len();
+    let files = crate::render::files(now.len());
+    match (now.len(), new, gone) {
+        (0, 0, 0) => "Reloaded: still no changes".to_string(),
+        (0, _, _) => "Reloaded: no changes left".to_string(),
+        (_, 0, 0) => format!("Reloaded: the same {files} with changes"),
+        _ => {
+            let mut msg = format!("Reloaded: {files} with changes");
+            if new > 0 {
+                msg += &format!(", {new} new");
+            }
+            if gone > 0 {
+                msg += &format!(", {gone} no longer");
+            }
+            msg
         }
     }
 }

@@ -396,3 +396,33 @@ fn a_line_found_far_right() {
     assert!(app.hscroll > 0);
     assert!(frame.contains("needle"), "{frame}");
 }
+
+/// A reload says how the files with changes differ from before.
+#[test]
+fn what_a_reload_says() {
+    let dir = repo(&[("a.txt", "a\n")]);
+    fs::write(dir.join("a.txt"), "changed\n").unwrap();
+    let (mut app, _rx) = review(&dir);
+    app.reload().unwrap();
+    assert_eq!(
+        app.flash.as_deref(),
+        Some("Reloaded: the same 1 file with changes")
+    );
+    fs::write(dir.join("b.txt"), "new\n").unwrap();
+    app.reload().unwrap();
+    assert_eq!(
+        app.flash.as_deref(),
+        Some("Reloaded: 2 files with changes, 1 new")
+    );
+    fs::write(dir.join("a.txt"), "a\n").unwrap();
+    app.reload().unwrap();
+    assert_eq!(
+        app.flash.as_deref(),
+        Some("Reloaded: 1 file with changes, 1 no longer")
+    );
+    fs::remove_file(dir.join("b.txt")).unwrap();
+    app.reload().unwrap();
+    assert_eq!(app.flash.as_deref(), Some("Reloaded: no changes left"));
+    app.reload().unwrap();
+    assert_eq!(app.flash.as_deref(), Some("Reloaded: still no changes"));
+}
