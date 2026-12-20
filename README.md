@@ -398,6 +398,9 @@ came from somewhere else.
   up after a minute. It does use the remote and the credentials setup from the
   repository's `.git/config`, so leave `fetch=true` off if you open reviews of
   repositories you do not trust.
+- One exception, as with `git diff`: in a partial clone (`--filter`), git
+  fetches the versions of the changed files it does not have yet, from the
+  remote in `.git/config`. The text search (`/`) never does.
 - Before reusing an open review, the plugin checks that the pane still runs
   the viewer it started (herdr reuses pane ids after a restart), so it never
   types into another pane.

@@ -203,6 +203,41 @@ fn search_overrides_repository_settings() {
     insta::assert_snapshot!(frame(&dir, &[], "/ a . b enter", "100x12"));
 }
 
+// Found by review.
+// A line found is marked in its own file only.
+shot!(
+    search_mark_stays,
+    [],
+    "/ f u n c t i o n space c o u p o n enter enter ]"
+);
+// Typed after a search: the lines are still those of the last one.
+shot!(search_edited, [], "/ s u m enter c-u c a r t");
+// Backspace held down after it closed the finder does nothing more.
+shot!(
+    finder_backspace_held,
+    [],
+    "o c backspace backspace backspace backspace backspace"
+);
+// A path typed with a Russian layout on: `ыкс.сфкеюеы` is `src/cart.ts`.
+shot!(finder_wrong_layout_path, [], "o ы к с . с ф к е ю е ы");
+// Too small for the windows: they do not open.
+shot!(finder_too_small, [], "o", "60x7");
+shot!(help_short_screen, [], "?", "120x30");
+shot!(shift_f5_fetches, ["--branch"], "s-f5");
+
+#[test]
+fn unchanged_binary_file() {
+    let dir = root().join("binary");
+    fs::create_dir_all(&dir).unwrap();
+    git(&dir, &["init", "-q", "-b", "main"]);
+    write(&dir, "logo.bin", [0u8, 1, 2, 0, 3]);
+    write(&dir, "notes.txt", "a\n");
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-q", "-m", "Start"]);
+    write(&dir, "notes.txt", "b\n");
+    insta::assert_snapshot!(frame(&dir, &[], "a k", "100x8"));
+}
+
 /// A project with folders that hold no changes: its tree is app, main.ts,
 /// lib (closed), README.md; lib holds format (closed) and money.ts.
 fn folders_frame(keys: &str) -> String {

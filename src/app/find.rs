@@ -10,9 +10,23 @@ use super::{App, Focus, TreeMode};
 use crate::finder::Finder;
 use crate::git::FileStatus;
 
+/// The most characters a query holds.
+const QUERY_MAX: usize = 256;
+
+/// Adds typed or pasted text to a query: its first line, without control
+/// characters, up to `QUERY_MAX` characters in all.
+pub(super) fn add_typed(query: &mut String, s: &str) {
+    let room = QUERY_MAX.saturating_sub(query.chars().count());
+    let line = s.lines().next().unwrap_or_default();
+    query.extend(line.chars().filter(|c| !c.is_control()).take(room));
+}
+
 impl App {
     /// Opens the finder on every file of the project.
     pub fn open_finder(&mut self) {
+        if !self.window_fits() {
+            return self.say("The screen is too small for this window");
+        }
         if !self.load_project() {
             return;
         }
@@ -22,8 +36,9 @@ impl App {
     }
 
     /// Matches what is typed again.
-    fn update_finder(&mut self) {
+    pub(super) fn update_finder(&mut self) {
         let (Some(f), Some(p)) = (self.finder.as_mut(), self.project.as_ref()) else {
+            self.finder = None;
             return;
         };
         let first: Vec<usize> = self
@@ -43,7 +58,7 @@ impl App {
     /// Opens the selected file and closes the finder.
     fn choose(&mut self, i: usize) {
         let path = match (&self.finder, &self.project) {
-            (Some(f), Some(p)) => f.hits.get(i).map(|h| p.paths[h.item].clone()),
+            (Some(f), Some(p)) => f.hits.get(i).and_then(|h| p.paths.get(h.item)).cloned(),
             _ => None,
         };
         let Some(path) = path else { return };
@@ -65,9 +80,14 @@ impl App {
         let Some(f) = self.finder.as_mut() else {
             return;
         };
-        let line = s.lines().next().unwrap_or_default();
-        f.query.extend(line.chars().filter(|c| !c.is_control()));
+        add_typed(&mut f.query, s);
         self.update_finder();
+    }
+
+    /// Whether the windows of the finder and the search fit on the screen.
+    pub fn window_fits(&self) -> bool {
+        let a = self.geom.area;
+        a.width >= 24 && a.height >= 8
     }
 
     fn move_finder(&mut self, delta: isize) {

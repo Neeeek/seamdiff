@@ -13,15 +13,18 @@ Notable changes to SeamDiff. The format follows
   with its highlighting. Folders with changes in them start open and are
   colored.
 - `o` or `Ctrl+P` finds a file of the project by the letters of its name, the
-  best matches first.
+  best matches first, also typed in a Russian layout (`ыкс.сфкеюеы` finds
+  `src/cart.ts`).
 - `/` searches the text of every file of the project (`git grep`, in the
   background) and opens the file of a line found at that line. In a Russian
-  layout `.` opens it too: it is the key `/` is on.
+  layout `.` opens it too: it is the key `/` is on. A search goes on when its
+  window closes, and its lines are there when it opens again. It never
+  fetches the files a partial clone lacks.
 - `F5` reloads, like `r`, and `Shift+F5` fetches and reloads, like `F`, even
   while the finder is open. herdr and Claude Code send them when a review is
   called again, so the call no longer types a letter into the finder.
-- The list of keys is in two columns on a wide screen, and nothing in it is
-  cut off.
+- The list of keys is in two columns on a wide screen, and drops its blank
+  rows on a short one: it fits whole from 30 rows, or 158 columns.
 
 ### Fixed
 

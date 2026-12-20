@@ -17,7 +17,7 @@ pub const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
 /// The most lines a text search returns.
 pub const GREP_MAX: usize = 1000;
 /// The longest line of a search result kept, in bytes.
-const GREP_LINE_MAX: usize = 300;
+const GREP_LINE_MAX: usize = 4096;
 
 /// A line found by a text search.
 #[derive(Clone, Debug, PartialEq)]
@@ -527,8 +527,11 @@ impl Repo {
     /// fail (`submodule.recurse` with `--untracked`): they are overridden.
     fn grep_command(&self, src: &Source, query: &str) -> Option<Command> {
         let mut c = git_cmd(&self.root);
-        // -i folds Cyrillic and other letters only in a UTF-8 locale.
+        // -i folds Cyrillic and other letters only in a UTF-8 locale. A
+        // partial clone would fetch every file it lacks from its remote, with
+        // the remote's settings (core.sshCommand) from the repository.
         c.env("LC_ALL", "C.UTF-8")
+            .env("GIT_NO_LAZY_FETCH", "1")
             .args(["-c", "grep.column=false", "grep", "-n", "-I", "-z", "-F"])
             .args(["--no-color", "--no-textconv", "--no-recurse-submodules"])
             .arg("--full-name");
@@ -572,12 +575,16 @@ impl Repo {
             .map_err(|e| format!("cannot run git: {e}"))?;
         let stdout = child.stdout.take();
         let mut stderr = child.stderr.take();
+        // The start of what git says, and the rest read to nowhere: a pipe
+        // closed early would stop git (warnings on unreadable files can run
+        // long).
         let err = thread::spawn(move || {
-            let mut s = String::new();
+            let mut said = Vec::new();
             if let Some(e) = stderr.as_mut() {
-                let _ = e.take(4096).read_to_string(&mut s);
+                let _ = e.take(4096).read_to_end(&mut said);
+                let _ = std::io::copy(e, &mut std::io::sink());
             }
-            s
+            String::from_utf8_lossy(&said).into_owned()
         });
         // Read in a thread of its own, so that a search taking long can be
         // stopped between lines.
@@ -594,10 +601,12 @@ impl Repo {
         });
         let mut found = Grep::default();
         let mut killed = false;
+        let mut stopped = false;
         loop {
             if stop.load(Ordering::Relaxed) {
                 let _ = child.kill();
                 killed = true;
+                stopped = true;
                 break;
             }
             match rx.recv_timeout(Duration::from_millis(50)) {
@@ -621,6 +630,10 @@ impl Repo {
         let status = child.wait().map_err(|e| e.to_string())?;
         let _ = reader.join();
         let err = err.join().unwrap_or_default();
+        if stopped {
+            // Not all of it: nobody waits for this answer.
+            return Err("stopped".into());
+        }
         // 1: nothing found.
         if killed || status.success() || status.code() == Some(1) && err.trim().is_empty() {
             return Ok(found);
@@ -809,7 +822,7 @@ mod tests {
         assert_eq!(hit.text, "a\u{fffd}b");
         assert_eq!(read_hit(&mut r), None);
 
-        let long = [b"a.txt\x007\x00".as_slice(), &[b'x'; 1000], b"\n"].concat();
+        let long = [b"a.txt\x007\x00".as_slice(), &[b'x'; 5000], b"\n"].concat();
         assert_eq!(read_hit(&mut &long[..]).unwrap().text.len(), GREP_LINE_MAX);
     }
 
