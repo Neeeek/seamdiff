@@ -15,6 +15,8 @@ use crate::unicode;
 
 mod windows;
 
+pub(crate) use windows::occurrences;
+
 const TAB: usize = 4;
 const CODE_PAD: u16 = 1;
 
@@ -63,12 +65,25 @@ pub fn draw(app: &mut App, buf: &mut Buffer) {
                 g.body_h,
             );
             centered(buf, r, "No changes", Style::new().fg(PANEL_DIM));
+            // What there is to do in a review with nothing to review.
+            if app.in_repo() && r.height >= 4 {
+                let below = Rect::new(r.x, r.y + 2, r.width, r.height - 2);
+                centered(
+                    buf,
+                    below,
+                    "a  every file    o  find a file    /  search the text",
+                    Style::new().fg(PANEL_DIM),
+                );
+            }
         }
     }
 
-    match app.overlay {
+    match &app.overlay {
         Overlay::None => {}
-        Overlay::Help => draw_help(buf, area),
+        &Overlay::Help(scroll) => {
+            let kept = draw_help(buf, area, scroll);
+            app.overlay = Overlay::Help(kept);
+        }
         Overlay::Finder(_) => windows::draw_finder(app, buf, area),
         Overlay::Search(_) => windows::draw_search(app, buf, area),
     }
@@ -192,7 +207,7 @@ fn draw_toolbar(app: &mut App, buf: &mut Buffer) {
         x,
         y,
         max.saturating_sub(x),
-        &format!("{pos}/{} files", app.changed),
+        &format!("{pos}/{}", files(app.changed)),
         base,
     );
     app.geom.btn_next_file = button(buf, &mut x, " → ");
@@ -251,10 +266,9 @@ fn draw_toolbar(app: &mut App, buf: &mut Buffer) {
 
 /// Key hints on the right of the status bar; `?` lists every key.
 const HINTS: &str =
-    "n/N next/prev change   ]/[ next/prev file   w whitespace   t tree   ? all keys   q quit ";
+    "n/N change   ]/[ file   a all files   o find   / search   ? all keys   q quit ";
 /// The same for a review opened from the repository list.
-const HINTS_FROM_LIST: &str = "n/N next/prev change   ]/[ next/prev file   w whitespace   t tree   \
-     b repositories   ? all keys   q quit ";
+const HINTS_FROM_LIST: &str = "n/N change   ]/[ file   a all files   o find   / search   b repositories   ? all keys   q quit ";
 
 fn draw_status(app: &App, buf: &mut Buffer) {
     let a = app.geom.area;
@@ -318,15 +332,28 @@ const HELP: &[(&str, &str)] = &[
     ("g G  Home End", "top / bottom"),
     ("h l  ← →  0", "sideways, back to column 0"),
     ("s", "keyboard drives the other editor"),
+    ("", "File tree"),
+    ("j k  ↑ ↓  g G", "move"),
+    ("Enter  Space", "open a file, open / close a folder"),
+    ("h l  ← →", "close / open a folder"),
     ("", "View"),
     ("f  Tab", "switch between the tree and the diff"),
     ("w", "ignore whitespace on / off"),
     ("t", "show / hide the file tree"),
     ("a", "tree of every file / of the changes"),
+    ("?  F1", "this list (j k to scroll it)"),
+    ("", "Finding"),
     ("o  Ctrl+P", "find a file by name"),
     ("/", "search the text of every file"),
+    ("Enter  ↑ ↓", "open what is selected, move in the list"),
+    ("Ctrl+W  Ctrl+U", "erase a word, the whole query"),
+    ("Esc  Ctrl+G", "close the window"),
+    ("", "Review"),
     ("r  F5", "reload the changes"),
-    ("F", "fetch the base from origin, reload (--branch)"),
+    (
+        "F  Shift+F5",
+        "fetch the base from origin, reload (--branch)",
+    ),
     ("b  Backspace", "back to the repository list it came from"),
     ("q  Esc", "close"),
     ("", "Mouse"),
@@ -336,17 +363,19 @@ const HELP: &[(&str, &str)] = &[
 ];
 
 /// The list of keys: in two columns where the screen is wide enough (the
-/// second from "View" on), else in one.
-fn draw_help(buf: &mut Buffer, area: Rect) {
-    // Two columns where both fit whole; on a short screen, no blank rows
-    // inside the frame.
+/// second from "Finding" on), else in one, scrolled by `scroll` rows where
+/// it is taller than the screen. Returns the scroll, kept within the list.
+fn draw_help(buf: &mut Buffer, area: Rect, scroll: usize) -> usize {
     const COL: u16 = 76;
-    let split = HELP.iter().position(|(k, d)| k.is_empty() && *d == "View");
+    let split = HELP
+        .iter()
+        .position(|(k, d)| k.is_empty() && *d == "Finding");
     let columns: Vec<&[(&str, &str)]> = match split {
         Some(i) if area.width >= 2 * COL + 6 => vec![&HELP[..i], &HELP[i..]],
         _ => vec![HELP],
     };
     let rows = columns.iter().map(|c| c.len()).max().unwrap_or(0) as u16;
+    // A blank row above and below the list where there is room.
     let pad = if rows + 4 <= area.height.saturating_sub(2) {
         1
     } else {
@@ -361,11 +390,13 @@ fn draw_help(buf: &mut Buffer, area: Rect) {
         h,
     );
     draw_box(buf, r, " Keys ");
+    let shown = h.saturating_sub(2 + 2 * pad) as usize;
+    let scroll = scroll.min((rows as usize).saturating_sub(shown));
     for (c, column) in columns.iter().enumerate() {
         let x0 = r.x + c as u16 * COL;
         let cw = COL.min(r.right().saturating_sub(x0 + 1));
-        for (y, (k, d)) in (r.y + 1 + pad..).zip(column.iter()) {
-            if y >= r.bottom() - 1 {
+        for (y, (k, d)) in (r.y + 1 + pad..).zip(column.iter().skip(scroll)) {
+            if y >= r.bottom() - 1 - pad {
                 break;
             }
             if k.is_empty() {
@@ -400,6 +431,25 @@ fn draw_help(buf: &mut Buffer, area: Rect) {
             }
         }
     }
+    // More above or below: said on the bottom border.
+    let more = match (scroll > 0, scroll + shown < rows as usize) {
+        (true, true) => " ↑ ↓ more ",
+        (false, true) => " ↓ more: j ",
+        (true, false) => " ↑ more: k ",
+        (false, false) => "",
+    };
+    if !more.is_empty() && r.width > 14 {
+        let mw = width(more) as u16;
+        text(
+            buf,
+            r.right().saturating_sub(mw + 2),
+            r.bottom() - 1,
+            mw,
+            more,
+            Style::new().fg(ACCENT).bg(PANEL_BG),
+        );
+    }
+    scroll
 }
 
 /// A window with a rounded border and a title in it.
@@ -453,8 +503,8 @@ fn draw_tree(app: &mut App, buf: &mut Buffer) {
     fill(buf, header, HEADER_BG);
     fill(buf, r, PANEL_BG);
     let title = match app.shown_project() {
-        Some(p) => format!(" Project  {} files", p.paths.len()),
-        None => format!(" Changes  {} files", app.changed),
+        Some(p) => format!(" Project  {}", files(p.paths.len())),
+        None => format!(" Changes  {}", files(app.changed)),
     };
     text(
         buf,
@@ -1031,6 +1081,43 @@ fn place(
                 .set_style(style);
         }
     }
+}
+
+/// "1 file", "2 files".
+pub fn files(n: usize) -> String {
+    if n == 1 {
+        "1 file".to_string()
+    } else {
+        format!("{n} files")
+    }
+}
+
+/// The column, in a line of code as drawn, at which its character `at`
+/// starts: tabs, hidden and wide characters counted as `draw_code` does.
+pub fn column_of(line: &str, at: usize) -> usize {
+    let mut col = 0;
+    let mut chars = 0;
+    for g in line.graphemes(true) {
+        if chars >= at {
+            break;
+        }
+        chars += g.chars().count();
+        col += if g == "\t" {
+            TAB - col % TAB
+        } else if g.chars().any(char::is_control) {
+            1
+        } else if unicode::hides_something(g) {
+            g.chars()
+                .map(|c| match unicode::invisible_name(c) {
+                    Some(name) => name.len(),
+                    None => UnicodeWidthChar::width(c).unwrap_or(0),
+                })
+                .sum()
+        } else {
+            width(g)
+        };
+    }
+    col
 }
 
 // ---------------------------------------------------------------------------

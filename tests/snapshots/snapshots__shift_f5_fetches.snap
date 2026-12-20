@@ -41,7 +41,7 @@ expression: "frame(shop(), & [\"--branch\"], \"s-f5\", \"160x40\")"
                                    │
                                    │
                                    │
- Fetch failed, the base is local: no remote named origin                n/N next/prev change   ]/[ next/prev file   w whitespace   t tree   ? all keys   q quit
+ Fetch failed, the base is local: no remote named origin                          n/N change   ]/[ file   a all files   o find   / search   ? all keys   q quit
 --- backgrounds
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbcbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb

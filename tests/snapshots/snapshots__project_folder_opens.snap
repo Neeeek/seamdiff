@@ -2,7 +2,7 @@
 source: tests/snapshots.rs
 expression: "folders_frame(\"a j l j j\")"
 ---
-  ↑  ↓  │  ← –/1 files →  │ Unchanged                     HEAD (11a5b56)  ↔  Working tree   ?  help
+  ↑  ↓  │  ← –/1 file →  │ Unchanged                      HEAD (11a5b56)  ↔  Working tree   ?  help
  Project  4 files       │  lib/money.ts                                                Working tree
  ▾ app                  │   1  export function cents(sum: number): number {
      main.ts            │   2    return Math.round(sum * 100);

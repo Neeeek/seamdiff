@@ -245,7 +245,7 @@ pub(super) fn draw_search(app: &mut App, buf: &mut Buffer, area: Rect) {
 /// The indices of the characters of `line` in each place `query` is,
 /// without regard to case unless it holds an upper-case letter (as the
 /// search does).
-fn occurrences(line: &str, query: &str) -> Vec<usize> {
+pub(crate) fn occurrences(line: &str, query: &str) -> Vec<usize> {
     let exact = query.chars().any(char::is_uppercase);
     let fold = |c: char| {
         if exact {

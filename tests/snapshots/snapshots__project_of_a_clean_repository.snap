@@ -3,7 +3,7 @@ source: tests/snapshots.rs
 expression: "frame(&projects().join(\"alpha\"), &[], \"a j\", \"100x12\")"
 ---
   ↑  ↓  │  ← –/0 files →  │ Unchanged                     HEAD (7bec92d)  ↔  Working tree   ?  help
- Project  1 files       │  a.txt                                                       Working tree
+ Project  1 file        │  a.txt                                                       Working tree
    a.txt                │   1  a
                         │
                         │

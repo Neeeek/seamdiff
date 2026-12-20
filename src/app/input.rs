@@ -26,7 +26,7 @@ impl App {
         let (action, fresh) = match &mut self.overlay {
             Overlay::Finder(f) => (f.prompt.read(ev, f.hits.len(), place), false),
             Overlay::Search(s) => (s.prompt.read(ev, s.hits(), place), s.fresh()),
-            Overlay::None | Overlay::Help => return false,
+            Overlay::None | Overlay::Help(_) => return false,
         };
         if action == Action::Pass {
             return false;
@@ -64,7 +64,7 @@ impl App {
             Event::Resize(w, h) => {
                 self.set_area(Rect::new(0, 0, w, h));
                 // A window that no longer shows would still take the keys.
-                if !self.window_fits() && !matches!(self.overlay, Overlay::Help) {
+                if !self.window_fits() && !matches!(self.overlay, Overlay::Help(_)) {
                     self.close_overlay();
                 }
             }
@@ -121,7 +121,23 @@ impl App {
             return;
         }
 
-        if matches!(self.overlay, Overlay::Help) {
+        if let Overlay::Help(scroll) = &mut self.overlay {
+            // The scrolling keys scroll it; any other closes it.
+            let page = (self.geom.body_h as isize - 6).max(1);
+            let step = match k.code {
+                KeyCode::Char('j') | KeyCode::Down => 1,
+                KeyCode::Char('k') | KeyCode::Up => -1,
+                KeyCode::Char(' ') | KeyCode::PageDown => page,
+                KeyCode::PageUp => -page,
+                KeyCode::Char('g') | KeyCode::Home => -1000,
+                KeyCode::Char('G') | KeyCode::End => 1000,
+                _ => 0,
+            };
+            if step != 0 {
+                // Kept within the list when drawn.
+                *scroll = scroll.saturating_add_signed(step);
+                return;
+            }
             self.close_overlay();
             if matches!(
                 k.code,
@@ -283,7 +299,9 @@ impl App {
                 } else {
                     -3
                 };
-                if g.tree.contains(p) {
+                if let Overlay::Help(scroll) = &mut self.overlay {
+                    *scroll = scroll.saturating_add_signed(d);
+                } else if g.tree.contains(p) {
                     self.pane_mut().scroll_by(d, g.tree.height as usize);
                 } else if shift {
                     self.hscroll_by(d * 2);
@@ -295,7 +313,7 @@ impl App {
             MouseEventKind::ScrollRight => self.hscroll_by(6),
             MouseEventKind::Down(MouseButton::Left) => {
                 self.flash = None;
-                if matches!(self.overlay, Overlay::Help) {
+                if matches!(self.overlay, Overlay::Help(_)) {
                     self.close_overlay();
                     return;
                 }

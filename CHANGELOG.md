@@ -23,8 +23,12 @@ Notable changes to SeamDiff. The format follows
 - `F5` reloads, like `r`, and `Shift+F5` fetches and reloads, like `F`, even
   while the finder is open. herdr and Claude Code send them when a review is
   called again, so the call no longer types a letter into the finder.
-- The list of keys is in two columns on a wide screen, and drops its blank
-  rows on a short one: it fits whole from 30 rows, or 158 columns.
+- The list of keys has every key, the file tree's and the finder's too, and
+  scrolls with `j` and `k` where the screen is too short for it; on a wide
+  screen it is in two columns.
+- The status bar names `a`, `o` and `/`, and so does a review with no
+  changes.
+- Counts say "1 file", not "1 files".
 
 ### Fixed
 

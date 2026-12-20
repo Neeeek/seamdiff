@@ -2,7 +2,7 @@
 source: tests/embed.rs
 expression: host.frame()
 ---
-  ↑  ↓  │  ← 1/1 files →  │ 3 differences                                     HEAD (afe717a)  ↔  Working tree   ?  help
+  ↑  ↓  │  ← 1/1 file →  │ 3 differences                                      HEAD (afe717a)  ↔  Working tree   ?  help
  HEAD (afe717a)  catalog.ts                                  ▎Working tree
    { id: 1, name: "Item 1", price: 3 },                4        5    { id: 2, name: "Item 2", price: 6 },
    { id: 2, name: "Item 2", price: 6 },                5        6    { id: 3, name: "Item 3", price: 9 },              ▐
@@ -31,7 +31,7 @@ expression: host.frame()
    { id: 25, name: "Item 25", price: 75 },            28       29    { id: 1016, name: "Bundle 16", price: 66 },
    { id: 26, name: "Item 26", price: 78 },            29       30    { id: 1017, name: "Bundle 17", price: 67 },       ▐
    { id: 27, name: "Item 27", price: 81 },            30       31    { id: 1018, name: "Bundle 18", price: 68 },
- catalog.ts                     n/N next/prev change   ]/[ next/prev file   w whitespace   t tree   ? all keys   q quit
+ catalog.ts                               n/N change   ]/[ file   a all files   o find   / search   ? all keys   q quit
 --- backgrounds
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb

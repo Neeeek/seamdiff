@@ -15,23 +15,23 @@ expression: "frame(shop(), & [], \"?\", \"120x30\")"
      legacy.ts      │   g G  Home End            top / bottom                                      │
      validate.ts    │   h l  ← →  0              sideways, back to column 0                        │ file, 9 B
                     │   s                        keyboard drives the other editor                  │
+                    │ File tree                                                                    │
+                    │   j k  ↑ ↓  g G            move                                              │
+                    │   Enter  Space             open a file, open / close a folder                │
+                    │   h l  ← →                 close / open a folder                             │
                     │ View                                                                         │
                     │   f  Tab                   switch between the tree and the diff              │
                     │   w                        ignore whitespace on / off                        │
                     │   t                        show / hide the file tree                         │
                     │   a                        tree of every file / of the changes               │
+                    │   ?  F1                    this list (j k to scroll it)                      │
+                    │ Finding                                                                      │
                     │   o  Ctrl+P                find a file by name                               │
                     │   /                        search the text of every file                     │
-                    │   r  F5                    reload the changes                                │
-                    │   F                        fetch the base from origin, reload (--branch)     │
-                    │   b  Backspace             back to the repository list it came from          │
-                    │   q  Esc                   close                                             │
-                    │ Mouse                                                                        │
-                    │   wheel                    scrolls the editor under the pointer              │
-                    │   Shift+wheel              scrolls sideways                                  │
-                    │   click / drag             open a file, move the scrollbar                   │
-                    ╰──────────────────────────────────────────────────────────────────────────────╯
- assets/logo.bin                n/N next/prev change   ]/[ next/prev file   w whitespace   t tree   ? all keys   q quit
+                    │   Enter  ↑ ↓               open what is selected, move in the list           │
+                    │   Ctrl+W  Ctrl+U           erase a word, the whole query                     │
+                    ╰────────────────────────────────────────────────────────────────── ↓ more: j ─╯
+ assets/logo.bin                          n/N change   ]/[ file   a all files   o find   / search   ? all keys   q quit
 --- backgrounds
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 bbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbb
