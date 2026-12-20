@@ -106,7 +106,7 @@ impl Pick {
             "pane",
             "send-keys",
             &other,
-            if self.fetch { "F" } else { "r" },
+            if self.fetch { "shift+f5" } else { "f5" },
         ]);
         reviews.retain(|_, v| v.get("pane").and_then(Value::as_str) != Some(pane.as_str()));
         save_reviews(&dir, &reviews);

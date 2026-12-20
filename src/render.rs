@@ -67,6 +67,9 @@ pub fn draw(app: &mut App, buf: &mut Buffer) {
     if app.help {
         draw_help(buf, area);
     }
+    if app.finder.is_some() {
+        draw_finder(app, buf, area);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -317,8 +320,9 @@ const HELP: &[(&str, &str)] = &[
     ("f  Tab", "switch between the tree and the diff"),
     ("w", "ignore whitespace on / off"),
     ("t", "show / hide the file tree"),
-    ("a", "tree of every file of the project / of the changes"),
-    ("r", "reload the changes"),
+    ("a", "tree of every file / of the changes"),
+    ("o  Ctrl+P", "find a file by name"),
+    ("r  F5", "reload the changes"),
     ("F", "fetch the base from origin, reload (--branch)"),
     ("b  Backspace", "back to the repository list it came from"),
     ("q  Esc", "close"),
@@ -328,15 +332,68 @@ const HELP: &[(&str, &str)] = &[
     ("click / drag", "open a file, move the scrollbar"),
 ];
 
+/// The list of keys: in two columns where the screen is wide enough (the
+/// second from "View" on), else in one.
 fn draw_help(buf: &mut Buffer, area: Rect) {
-    let w = 70.min(area.width.saturating_sub(4));
-    let h = (HELP.len() as u16 + 4).min(area.height.saturating_sub(2));
+    const COL: u16 = 76;
+    let split = HELP.iter().position(|(k, d)| k.is_empty() && *d == "View");
+    let columns: Vec<&[(&str, &str)]> = match split {
+        Some(i) if area.width >= 2 * COL + 6 => vec![&HELP[..i], &HELP[i..]],
+        _ => vec![HELP],
+    };
+    let rows = columns.iter().map(|c| c.len()).max().unwrap_or(0) as u16;
+    let w = (COL * columns.len() as u16 + 4).min(area.width.saturating_sub(4));
+    let h = (rows + 4).min(area.height.saturating_sub(2));
     let r = Rect::new(
         area.x + (area.width - w) / 2,
         area.y + (area.height - h) / 2,
         w,
         h,
     );
+    draw_box(buf, r, " Keys ");
+    for (c, column) in columns.iter().enumerate() {
+        let x0 = r.x + c as u16 * COL;
+        let cw = COL.min(r.right().saturating_sub(x0 + 1));
+        for (y, (k, d)) in (r.y + 2..).zip(column.iter()) {
+            if y >= r.bottom() - 1 {
+                break;
+            }
+            if k.is_empty() {
+                text(
+                    buf,
+                    x0 + 2,
+                    y,
+                    cw.saturating_sub(4),
+                    d,
+                    Style::new()
+                        .fg(ACCENT)
+                        .bg(PANEL_BG)
+                        .add_modifier(Modifier::BOLD),
+                );
+            } else {
+                text(
+                    buf,
+                    x0 + 4,
+                    y,
+                    24.min(cw.saturating_sub(4)),
+                    k,
+                    Style::new().fg(PANEL_FG).bg(PANEL_BG),
+                );
+                text(
+                    buf,
+                    x0 + 29,
+                    y,
+                    cw.saturating_sub(31),
+                    d,
+                    Style::new().fg(PANEL_DIM).bg(PANEL_BG),
+                );
+            }
+        }
+    }
+}
+
+/// A window with a rounded border and a title in it.
+fn draw_box(buf: &mut Buffer, r: Rect, title: &str) {
     fill(buf, r, PANEL_BG);
     let border = Style::new().fg(PANEL_BORDER).bg(PANEL_BG);
     for x in r.left()..r.right() {
@@ -355,47 +412,159 @@ fn draw_help(buf: &mut Buffer, area: Rect) {
         buf,
         r.x + 2,
         r.y,
-        w - 4,
-        " Keys ",
+        r.width.saturating_sub(4),
+        title,
         Style::new()
             .fg(PANEL_FG)
             .bg(PANEL_BG)
             .add_modifier(Modifier::BOLD),
     );
-    for (y, (k, d)) in (r.y + 2..).zip(HELP) {
-        if y >= r.bottom() - 1 {
+}
+
+// ---------------------------------------------------------------------------
+// Finder
+// ---------------------------------------------------------------------------
+
+/// The finder: what is typed, and the files it matches, best first.
+fn draw_finder(app: &mut App, buf: &mut Buffer, area: Rect) {
+    let w = 100.min(area.width.saturating_sub(4));
+    let h = 24.min(area.height.saturating_sub(2));
+    if w < 20 || h < 6 {
+        return;
+    }
+    let r = Rect::new(area.x + (area.width - w) / 2, area.y + 1, w, h);
+    draw_box(buf, r, " Open a file ");
+    let list = Rect::new(r.x + 1, r.y + 3, w - 2, h - 4);
+    app.geom.finder_box = r;
+    app.geom.finder_list = list;
+    let Some(f) = app.finder.as_ref() else { return };
+    let total = app.project.as_ref().map_or(0, |p| p.paths.len());
+
+    // The line typed on: a prompt, the text, a cursor; the count on the right.
+    let y = r.y + 1;
+    let mut count = format!("{} of {total}", f.total);
+    if let Some(l) = &f.as_latin {
+        count = format!("as {}  ·  {count}", unicode::reveal(l));
+    }
+    let cw = width(&count) as u16;
+    let right = r.right() - 2;
+    let x = text(
+        buf,
+        r.x + 2,
+        y,
+        2,
+        "> ",
+        Style::new().fg(ACCENT).bg(PANEL_BG),
+    );
+    let room = right.saturating_sub(x + cw + 3) as usize;
+    let typed = truncate_left(&f.query, room.saturating_sub(1));
+    let x = text(
+        buf,
+        x,
+        y,
+        room as u16,
+        &typed,
+        Style::new().fg(PANEL_FG).bg(PANEL_BG),
+    );
+    text(buf, x, y, 1, "▏", Style::new().fg(ACCENT).bg(PANEL_BG));
+    text(
+        buf,
+        right - cw,
+        y,
+        cw,
+        &count,
+        Style::new().fg(PANEL_DIM).bg(PANEL_BG),
+    );
+    let border = Style::new().fg(PANEL_BORDER).bg(PANEL_BG);
+    for x in r.left() + 1..r.right() - 1 {
+        buf[(x, r.y + 2)].set_symbol("─").set_style(border);
+    }
+
+    if f.hits.is_empty() {
+        let msg = if f.query.is_empty() {
+            "No files"
+        } else {
+            "No file matches"
+        };
+        centered(buf, list, msg, Style::new().fg(PANEL_DIM).bg(PANEL_BG));
+        return;
+    }
+    let Some(p) = app.project.as_ref() else {
+        return;
+    };
+    for (row, hit) in f
+        .hits
+        .iter()
+        .enumerate()
+        .skip(f.scroll)
+        .take(list.height as usize)
+    {
+        let y = list.y + (row - f.scroll) as u16;
+        let bg = if row == f.sel { SELECTION_BG } else { PANEL_BG };
+        fill(buf, Rect::new(list.x, y, list.width, 1), bg);
+        let path = &p.paths[hit.item];
+        let status = app
+            .file_at(path)
+            .map_or(FileStatus::Unchanged, |f| f.status);
+        let mut style = Style::new().fg(status_color(status)).bg(bg);
+        if status == FileStatus::Deleted {
+            style = style.add_modifier(Modifier::CROSSED_OUT);
+        }
+        let mark = Style::new().fg(ACCENT).bg(bg).add_modifier(Modifier::BOLD);
+        draw_marked(
+            buf,
+            list.x + 1,
+            y,
+            list.width.saturating_sub(2),
+            path,
+            &hit.positions,
+            style,
+            mark,
+        );
+    }
+}
+
+/// Writes `s` in `max` columns, the characters at `marked` (indices of its
+/// characters) in `mark`; a string too long loses its start. Hidden and
+/// control characters show as `unicode::reveal` shows them.
+#[allow(clippy::too_many_arguments)]
+fn draw_marked(
+    buf: &mut Buffer,
+    x: u16,
+    y: u16,
+    max: u16,
+    s: &str,
+    marked: &[usize],
+    style: Style,
+    mark: Style,
+) {
+    let parts: Vec<(String, bool)> = s
+        .chars()
+        .enumerate()
+        .map(|(i, c)| {
+            let shown = unicode::reveal(c.encode_utf8(&mut [0; 4])).into_owned();
+            (shown, marked.contains(&i))
+        })
+        .collect();
+    let total: usize = parts.iter().map(|(p, _)| width(p)).sum();
+    let max = max as usize;
+    let mut skip = 0;
+    let mut x = x;
+    if total > max {
+        let mut w = total + 1;
+        while w > max && skip < parts.len() {
+            w -= width(&parts[skip].0);
+            skip += 1;
+        }
+        x = text(buf, x, y, 1, "…", style);
+    }
+    let end = x as usize + max.saturating_sub(if skip > 0 { 1 } else { 0 });
+    for (p, m) in &parts[skip..] {
+        let room = end.saturating_sub(x as usize) as u16;
+        if room == 0 {
             break;
         }
-        if k.is_empty() {
-            text(
-                buf,
-                r.x + 2,
-                y,
-                w - 4,
-                d,
-                Style::new()
-                    .fg(ACCENT)
-                    .bg(PANEL_BG)
-                    .add_modifier(Modifier::BOLD),
-            );
-        } else {
-            text(
-                buf,
-                r.x + 4,
-                y,
-                24,
-                k,
-                Style::new().fg(PANEL_FG).bg(PANEL_BG),
-            );
-            text(
-                buf,
-                r.x + 29,
-                y,
-                w.saturating_sub(31),
-                d,
-                Style::new().fg(PANEL_DIM).bg(PANEL_BG),
-            );
-        }
+        x = text(buf, x, y, room, p, if *m { mark } else { style });
     }
 }
 

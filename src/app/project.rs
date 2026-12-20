@@ -61,7 +61,7 @@ impl App {
     }
 
     /// Lists the files of the project, once; says why when it cannot.
-    fn load_project(&mut self) -> bool {
+    pub(super) fn load_project(&mut self) -> bool {
         if self.project.is_some() {
             return true;
         }

@@ -1,5 +1,6 @@
 //! Viewer state: the file list, the loaded comparison, scrolling and input.
 
+mod find;
 mod input;
 mod project;
 
@@ -125,6 +126,9 @@ pub struct Geometry {
     pub btn_next_diff: Rect,
     pub btn_prev_file: Rect,
     pub btn_next_file: Rect,
+    /// The finder's window and its list, set when they are drawn.
+    pub finder_box: Rect,
+    pub finder_list: Rect,
 }
 
 impl Geometry {
@@ -223,6 +227,11 @@ pub struct App {
     pub project: Option<Project>,
     /// Unchanged files opened, the latest last.
     recent_plain: VecDeque<usize>,
+    /// The finder, while it is open.
+    pub finder: Option<crate::finder::Finder>,
+    /// The finder was closed by `Backspace` on an empty line: one more,
+    /// held down, does not go back to the repository list.
+    swallow_backspace: bool,
     pub current: Option<usize>,
     views: HashMap<usize, FileView>,
     pub focus: Focus,
@@ -309,6 +318,8 @@ impl App {
             mode: TreeMode::Changes,
             project: None,
             recent_plain: VecDeque::new(),
+            finder: None,
+            swallow_backspace: false,
             current: None,
             views: HashMap::new(),
             focus: Focus::Diff,

@@ -21,6 +21,14 @@ pub fn to_latin(ev: Event) -> Event {
     }
 }
 
+/// Text typed with a Cyrillic layout on, read as typed on the same keys of
+/// a US keyboard: letters only (`сфке` is `cart`).
+pub fn latin_str(s: &str) -> String {
+    s.chars()
+        .map(|c| if c.is_alphabetic() { latin(c) } else { c })
+        .collect()
+}
+
 fn latin(c: char) -> char {
     let Some(lower) = c.to_lowercase().next() else {
         return c;
@@ -80,6 +88,7 @@ mod tests {
         assert_eq!(typed(","), "?");
         // Everything else is itself.
         assert_eq!(typed("nNqG[]?0 éж"), "nNqG[]?0 éж");
+        assert_eq!(latin_str("сфке,ыкс"), "cart,src");
     }
 
     #[test]

@@ -318,6 +318,25 @@ fn project_tree() {
     insta::assert_snapshot!("project_unchanged", host.frame());
 }
 
+/// The finder in Claude Code: letters typed, a paste, `Backspace`; `F5`,
+/// which `/seamdiff` sends when the review is shown again, closes it and
+/// reloads.
+#[test]
+fn finder() {
+    let mut host = Host::start(shop(), &[], "120x30");
+    host.frame();
+    host.key("o");
+    host.frame();
+    host.key("c");
+    host.frame();
+    host.send(json!([{ "type": "key", "key": "art" }]));
+    insta::assert_snapshot!("finder_typed", host.frame());
+    host.key("backspace");
+    insta::assert_snapshot!("finder_backspace", host.frame());
+    host.key("f5");
+    insta::assert_snapshot!("finder_f5", host.frame());
+}
+
 #[test]
 fn keys_scroll() {
     let mut host = Host::start(long_repo(), &[], "120x30");

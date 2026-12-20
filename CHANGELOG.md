@@ -12,6 +12,13 @@ Notable changes to SeamDiff. The format follows
   the changes can be read: any file opens from it, an unchanged one alone,
   with its highlighting. Folders with changes in them start open and are
   colored.
+- `o` or `Ctrl+P` finds a file of the project by the letters of its name, the
+  best matches first.
+- `F5` reloads, like `r`, and `Shift+F5` fetches and reloads, like `F`, even
+  while the finder is open. herdr and Claude Code send them when a review is
+  called again, so the call no longer types a letter into the finder.
+- The list of keys is in two columns on a wide screen, and nothing in it is
+  cut off.
 
 ### Fixed
 

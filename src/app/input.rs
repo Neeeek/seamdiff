@@ -10,12 +10,26 @@ use crate::model::Side;
 
 impl App {
     pub fn handle(&mut self, ev: Event) {
+        // The finder takes what is typed as it is, not by key.
+        if self.finder.is_some() && self.finder_event(&ev) {
+            return;
+        }
         match crate::keys::to_latin(ev) {
             Event::Key(k) if k.kind != KeyEventKind::Release => self.key(k),
             Event::Mouse(m) => self.mouse(m),
             Event::Resize(w, h) => self.set_area(Rect::new(0, 0, w, h)),
             _ => {}
         }
+    }
+
+    /// `F`: a `--branch` review reloads and fetches its base.
+    fn reload_and_fetch(&mut self) {
+        if self.branch
+            && let Err(e) = self.reload()
+        {
+            self.say(e.to_string());
+        }
+        self.start_fetch();
     }
 
     fn page(&self) -> isize {
@@ -27,6 +41,24 @@ impl App {
         let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
         let alt = k.modifiers.contains(KeyModifiers::ALT);
         let shift = k.modifiers.contains(KeyModifiers::SHIFT);
+
+        // F5 reloads (with Shift, fetches first, like F), whatever is open:
+        // herdr and Claude Code send it when the review is called again.
+        if k.code == KeyCode::F(5) {
+            self.help = false;
+            self.finder = None;
+            self.swallow_backspace = false;
+            if shift {
+                return self.reload_and_fetch();
+            }
+            if let Err(e) = self.reload() {
+                self.say(e.to_string());
+            }
+            return;
+        }
+        if std::mem::take(&mut self.swallow_backspace) && k.code == KeyCode::Backspace {
+            return;
+        }
 
         if self.help {
             self.help = false;
@@ -78,6 +110,8 @@ impl App {
                 return;
             }
             KeyCode::Char('a') if !ctrl => return self.toggle_project(),
+            KeyCode::Char('o') if !ctrl => return self.open_finder(),
+            KeyCode::Char('p') if ctrl => return self.open_finder(),
             KeyCode::Char('w' | 'W') => return self.set_ignore_ws(!self.ignore_ws),
             KeyCode::Char('r') => {
                 if let Err(e) = self.reload() {
@@ -85,14 +119,7 @@ impl App {
                 }
                 return;
             }
-            KeyCode::Char('F') => {
-                if self.branch
-                    && let Err(e) = self.reload()
-                {
-                    self.say(e.to_string());
-                }
-                return self.start_fetch();
-            }
+            KeyCode::Char('F') => return self.reload_and_fetch(),
             KeyCode::Char(']') => return self.step_file(1, false),
             KeyCode::Char('[') => return self.step_file(-1, false),
             KeyCode::Right if alt => return self.step_file(1, false),

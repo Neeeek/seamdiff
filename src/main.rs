@@ -4,6 +4,7 @@
 mod app;
 mod dock;
 mod embed;
+mod finder;
 mod git;
 mod herdr;
 mod highlight;
@@ -30,8 +31,8 @@ use anyhow::{Context, Result, bail};
 use ratatui::DefaultTerminal;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{
-    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyModifiers,
-    MouseButton, MouseEvent, MouseEventKind,
+    self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
+    Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use ratatui::crossterm::execute;
 use ratatui::crossterm::terminal::{BeginSynchronizedUpdate, EndSynchronizedUpdate};
@@ -421,7 +422,8 @@ fn open(o: &Opts, cwd: &Path, tx: &Sender<Msg>) -> Result<App> {
 
 fn start_terminal() -> Result<DefaultTerminal> {
     let terminal = ratatui::try_init().context("cannot start the terminal UI")?;
-    if let Err(e) = execute!(io::stdout(), EnableMouseCapture) {
+    // Pasted text comes whole (Event::Paste), not as keys to act on.
+    if let Err(e) = execute!(io::stdout(), EnableMouseCapture, EnableBracketedPaste) {
         ratatui::restore();
         return Err(e.into());
     }
@@ -429,7 +431,7 @@ fn start_terminal() -> Result<DefaultTerminal> {
 }
 
 fn stop_terminal() {
-    let _ = execute!(io::stdout(), DisableMouseCapture);
+    let _ = execute!(io::stdout(), DisableMouseCapture, DisableBracketedPaste);
     ratatui::restore();
 }
 
@@ -618,6 +620,7 @@ fn key_event(name: &str) -> Option<KeyEvent> {
         "pgup" => (KeyCode::PageUp, KeyModifiers::NONE),
         "space" => (KeyCode::Char(' '), KeyModifiers::NONE),
         "backspace" => (KeyCode::Backspace, KeyModifiers::NONE),
+        "f5" => (KeyCode::F(5), KeyModifiers::NONE),
         "f7" => (KeyCode::F(7), KeyModifiers::NONE),
         s if s.starts_with("c-") && s.len() == 3 => {
             (KeyCode::Char(s.chars().nth(2)?), KeyModifiers::CONTROL)
