@@ -1,0 +1,33 @@
+---
+source: tests/snapshots.rs
+expression: "frame(&dir, &[\"--fetch\"], \"\", \"140x10\")"
+---
+  ↑  ↓  │  ← 1/1 file →  │ Difference 1 of 1     HEAD (e312101)  ↔  Working tree   ?  help   ! merging origin/main would conflict in 1 file
+ HEAD (e312101)  b.txt                                                  ▎Working tree
+ changed here                                                   1          1  b changed again                                              ▐
+                                                                                                                                           ▐
+                                                                                                                                           ▐
+                                                                                                                                           ▐
+                                                                                                                                           ▐
+                                                                                                                                           ▐
+                                                                                                                                           ▐
+ Fetched origin/main, merging it would conflict in a.txt      n/N change   ]/[ file   a all files   o find   / search   ? all keys   q quit
+--- backgrounds
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+dddddddddeeeedddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddeeddddddddeeeeeddddddddddddddddddddddddddddddddddddddddddddddf
+gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggf
+gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggf
+gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggf
+gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggf
+gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggf
+gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggf
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+--- legend
+a #2b2d30
+b #db5c5c
+c #26282c
+d #273a52
+e #3a5679
+f #3d3f43
+g #1e1f22

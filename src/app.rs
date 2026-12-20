@@ -685,17 +685,14 @@ impl App {
         self.flash_until = Some(Instant::now() + how_long);
     }
 
-    /// Fetches the base of a `--branch` review from origin in the
-    /// background; `apply_fetch` takes the answer.
+    /// Fetches the default branch from origin in the background, then
+    /// tries a merge with it; `apply_fetch` takes the answer.
     pub fn start_fetch(&mut self) {
-        if !self.branch {
-            return self.say("F fetches the base of a --branch review");
-        }
         if self.fetch == Fetch::Running {
             return self.say("Already fetching");
         }
         let Some(repo) = self.repo.clone() else {
-            return;
+            return self.say("F needs a git repository");
         };
         self.fetch = Fetch::Running;
         let tx = self.msgs.clone();
@@ -705,8 +702,8 @@ impl App {
         });
     }
 
-    /// After a fetch: the base may have moved, so the comparison is worked
-    /// out again, and reloaded if it changed.
+    /// After a fetch: in a `--branch` review the base may have moved, so the
+    /// comparison is worked out again, and reloaded if it changed.
     pub fn apply_fetch(&mut self, result: Result<git::Fetched, String>) {
         let fetched = match result {
             Ok(f) => {
@@ -728,6 +725,7 @@ impl App {
             return;
         };
         let moved = match repo.branch_spec() {
+            _ if !self.branch => false,
             Ok(spec) => {
                 let moved = spec.list_args != self.spec.list_args;
                 self.spec = spec;
@@ -740,22 +738,21 @@ impl App {
         }
         match (&self.fetch, fetched) {
             (Fetch::Failed(e), _) => {
-                let msg = format!("Fetch failed, the base is local: {e}");
+                let msg = if self.branch {
+                    format!("Fetch failed, the base is local: {e}")
+                } else {
+                    format!("Fetch failed: {e}")
+                };
                 self.say_for(msg, Duration::from_secs(8));
             }
             (_, Some(r)) => {
-                let mut msg = if moved {
-                    format!("Fetched {r}: new base")
-                } else {
-                    format!("Fetched {r}: the base is the same")
+                let mut msg = match (self.branch, moved) {
+                    (false, _) => format!("Fetched {r}"),
+                    (true, true) => format!("Fetched {r}: new base"),
+                    (true, false) => format!("Fetched {r}: the base is the same"),
                 };
-                match self.conflicts.as_ref().map(|c| c.files.len()) {
-                    Some(0) => msg += ", it merges without conflicts",
-                    Some(n) => {
-                        msg +=
-                            &format!(", merging it would conflict in {}", crate::render::files(n))
-                    }
-                    None => {}
+                if let Some(c) = &self.conflicts {
+                    msg += &conflicts_said(&c.files);
                 }
                 self.say_for(msg, Duration::from_secs(6));
             }
@@ -1047,6 +1044,22 @@ fn reload_message(before: &HashSet<String>, now: &[ChangedFile]) -> String {
             }
             msg
         }
+    }
+}
+
+/// The end of the message after a fetch: whether the base merges, and else
+/// the files that would conflict, by name when there are few.
+fn conflicts_said(files: &HashSet<String>) -> String {
+    let mut names: Vec<&str> = files.iter().map(String::as_str).collect();
+    names.sort_unstable();
+    match names.len() {
+        0 => ", it merges without conflicts".into(),
+        1..=3 => format!(", merging it would conflict in {}", names.join(", ")),
+        n => format!(
+            ", merging it would conflict in {} and {} more",
+            names[..2].join(", "),
+            n - 2
+        ),
     }
 }
 

@@ -94,6 +94,12 @@ key = "f9"
 type = "plugin_action"
 command = "seamdiff.open"
 description = "review changes"
+
+[[keys.command]]
+key = "shift+f9"
+type = "plugin_action"
+command = "seamdiff.open-branch"
+description = "review the branch"
 ```
 
 If herdr is running, `herdr server reload-config` makes it read the key.
@@ -120,7 +126,7 @@ that `herdr plugin config-dir seamdiff` prints:
 tab_position=next  # where the tab goes: next (default, after the current tab), first or last
 placement=dock     # tab (default), dock, overlay, zoomed or split
 args=-w            # e.g. always ignore whitespace
-fetch=true         # branch reviews fetch origin's default branch first (below)
+fetch=true         # fetch origin's default branch first, check for conflicts (below)
 scan_depth=2       # how deep the repository list looks below a folder (0: not at all)
 repos=~/work/shop/api:~/work/shop/web  # or name the repositories yourself
 ```
@@ -183,6 +189,13 @@ the files are red with `!` in the tree, and the file on screen has
 commits count: changes not committed yet are not part of the trial. The
 lines themselves are not marked; the merge shows them.
 
+A plain review (`HEAD ↔ working tree`, `--staged`, two revisions) checks too:
+`--fetch`, `fetch=true` or `F` fetch the default branch and try the merge the
+same way, though what is compared stays as it was. A file that would conflict
+is usually committed, so not in the tree of changes; the message after the
+fetch names the files (`merging it would conflict in src/product.ts`), and
+`a`, the tree of every file, marks them.
+
 ### Another repository, from scripts and keys
 
 `seamdiff open-pane` is what the actions run, and you can run it yourself with
@@ -194,6 +207,7 @@ actions do, and reuses an open review of the same repository and arguments.
 seamdiff open-pane --branch --agent web    # the repository herdr agent "web" works in
 seamdiff open-pane --branch -C ~/work/api  # the repository at a path
 seamdiff open-pane --branch --fetch        # the current directory's, fetching first
+seamdiff open-pane --fetch                 # HEAD ↔ working tree, checking for conflicts
 seamdiff open-pane -h                      # all of it
 ```
 
@@ -305,6 +319,7 @@ seamdiff                  # HEAD ↔ working tree
 seamdiff --staged         # HEAD ↔ index
 seamdiff --branch         # merge base with origin/main ↔ working tree
 seamdiff --branch --fetch # the same, origin/main fetched first
+seamdiff --fetch          # HEAD ↔ working tree, and would main conflict?
 seamdiff main             # main ↔ working tree
 seamdiff HEAD~3 HEAD      # two revisions (also a..b, a...b)
 seamdiff --files a.txt b.txt
@@ -333,7 +348,7 @@ seamdiff -h               # all of it
 | `o` `Ctrl+P`               | find a file by name (below)             |
 | `/`                        | search the text of every file (below)   |
 | `r` `F5`                   | reload the changes                      |
-| `F`                        | fetch the base from origin, reload      |
+| `F` `Shift+F5`             | fetch main, check for conflicts, reload |
 | `b` `Backspace`            | back to the repository list it came from |
 | `?` `F1`                   | all keys (`j` `k` scroll the list)      |
 | `q` `Esc`                  | close                                   |

@@ -72,9 +72,9 @@ pub(crate) fn state_dir() -> Option<PathBuf> {
     Some(dir)
 }
 
-/// Adds `--fetch` to the arguments of a `--branch` review when config.env
-/// asks for it (`fetch`): first, so that it stays an option whatever
-/// follows a `--`.
+/// Adds `--fetch` to the arguments of a review when config.env asks for it
+/// (`fetch`), but not to two files (`--files`): first, so that it stays an
+/// option whatever follows a `--`.
 pub(super) fn add_fetch(args: &mut Vec<String>) {
     let configured = config("fetch").is_some_and(|v| truthy(&v));
     fetch_first(args, configured);
@@ -82,7 +82,7 @@ pub(super) fn add_fetch(args: &mut Vec<String>) {
 
 fn fetch_first(args: &mut Vec<String>, configured: bool) {
     let has = |a: &str| args.iter().any(|x| x == a);
-    if configured && has("--branch") && !has("--fetch") {
+    if configured && !has("--files") && !has("--fetch") {
         args.insert(0, "--fetch".into());
     }
 }
@@ -116,11 +116,14 @@ mod tests {
         let mut args = v("--branch -- main");
         fetch_first(&mut args, true);
         assert_eq!(args, v("--fetch --branch -- main"));
-        // Not asked for, already there, or no --branch: left as it is.
+        let mut args = v("-w");
+        fetch_first(&mut args, true);
+        assert_eq!(args, v("--fetch -w"));
+        // Not asked for, already there, or two files: left as it is.
         for (given, configured) in [
             ("--branch", false),
             ("--branch --fetch", true),
-            ("-w", true),
+            ("--files a b", true),
         ] {
             let mut args = v(given);
             fetch_first(&mut args, configured);

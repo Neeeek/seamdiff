@@ -13,6 +13,9 @@ Notable changes to SeamDiff. The format follows
   toolbar, the files red with `!` in the tree, a label in the file's header
   and why in the status bar. It needs git 2.38 or later and touches no
   branch, index or file.
+- Plain reviews check too: `--fetch`, `fetch=true` and `F` work without
+  `--branch`, and the message after the fetch names the files that would
+  conflict. The README suggests `Shift+F9` for the branch review.
 
 ## [0.8.1] - 2026-12-20
 
