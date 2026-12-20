@@ -1,6 +1,8 @@
 //! Viewer state: the file list, the loaded comparison, scrolling and input.
 
 mod find;
+#[cfg(test)]
+mod flows;
 mod input;
 mod project;
 mod search;
@@ -513,6 +515,7 @@ impl App {
             v.rebuild(ws);
         }
         self.current = Some(idx);
+        self.mark = None;
         self.reveal_current();
         self.relayout();
         self.hscroll = 0;
@@ -542,7 +545,10 @@ impl App {
             ..std::mem::take(&mut self.changes)
         };
         self.reload_project();
+        let rows = self.changes.tree.rows.len();
+        self.changes.sel = self.changes.sel.min(rows.saturating_sub(1));
         self.current = None;
+        self.mark = None;
         // The same file, changed or not, if it is still there.
         let kept = keep.filter(|p| {
             self.by_path.contains_key(p)
@@ -559,6 +565,10 @@ impl App {
             self.nav = None;
         } else if let Some(&first) = self.changes.tree.order.first() {
             self.open(first);
+        }
+        // The finder holds places in the list of files, which changed.
+        if self.finder.is_some() {
+            self.update_finder();
         }
         self.say(format!("Reloaded: {} changed files", self.changed));
         Ok(())

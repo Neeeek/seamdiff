@@ -20,7 +20,14 @@ impl App {
         match crate::keys::to_latin(ev) {
             Event::Key(k) if k.kind != KeyEventKind::Release => self.key(k),
             Event::Mouse(m) => self.mouse(m),
-            Event::Resize(w, h) => self.set_area(Rect::new(0, 0, w, h)),
+            Event::Resize(w, h) => {
+                self.set_area(Rect::new(0, 0, w, h));
+                // A window that no longer shows would still take the keys.
+                if !self.window_fits() {
+                    self.finder = None;
+                    self.close_search();
+                }
+            }
             _ => {}
         }
     }
@@ -60,8 +67,12 @@ impl App {
             }
             return;
         }
-        if std::mem::take(&mut self.swallow_backspace) && k.code == KeyCode::Backspace {
-            return;
+        // Backspace held down after it closed a window: until another key.
+        if self.swallow_backspace {
+            if k.code == KeyCode::Backspace {
+                return;
+            }
+            self.swallow_backspace = false;
         }
 
         if self.help {

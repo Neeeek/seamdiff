@@ -22,10 +22,20 @@ pub fn to_latin(ev: Event) -> Event {
 }
 
 /// Text typed with a Cyrillic layout on, read as typed on the same keys of
-/// a US keyboard: letters only (`сфке` is `cart`).
+/// a US keyboard (`ыкс.сфкеюеы` is `src/cart.ts`).
 pub fn latin_str(s: &str) -> String {
     s.chars()
-        .map(|c| if c.is_alphabetic() { latin(c) } else { c })
+        .map(|c| match c {
+            'ю' => '.',
+            'б' => ',',
+            'ж' => ';',
+            'э' => '\'',
+            'ё' => '`',
+            '.' => '/',
+            ',' => '?',
+            c if c.is_alphabetic() => latin(c),
+            c => c,
+        })
         .collect()
 }
 
@@ -89,7 +99,8 @@ mod tests {
         assert_eq!(typed(",."), "?/");
         // Everything else is itself.
         assert_eq!(typed("nNqG[]?0 éж"), "nNqG[]?0 éж");
-        assert_eq!(latin_str("сфке,ыкс"), "cart,src");
+        assert_eq!(latin_str("ыкс.сфкеюеы"), "src/cart.ts");
+        assert_eq!(latin_str("cart.ts"), "cart/ts");
     }
 
     #[test]

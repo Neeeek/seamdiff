@@ -410,7 +410,7 @@ fn target(opts: &PaneOpts, viewer: &[String], origin: &Origin) -> Result<(PathBu
 }
 
 /// Already reviewing this repository: go there and reload it, with the key
-/// `reload` (`F` fetches first). False when no review is recorded under
+/// `reload` (`shift+f5` fetches first). False when no review is recorded under
 /// `key`, or the one recorded is gone: it is then forgotten.
 fn go_to_review(dir: &Path, key: &str, origin: &Origin, reload: &str) -> bool {
     let mut reviews = load_reviews(dir);

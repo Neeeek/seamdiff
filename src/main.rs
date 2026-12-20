@@ -422,6 +422,12 @@ fn open(o: &Opts, cwd: &Path, tx: &Sender<Msg>) -> Result<App> {
 
 fn start_terminal() -> Result<DefaultTerminal> {
     let terminal = ratatui::try_init().context("cannot start the terminal UI")?;
+    // ratatui's hook leaves raw mode; the pointer and paste modes too.
+    let restore = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let _ = execute!(io::stdout(), DisableMouseCapture, DisableBracketedPaste);
+        restore(info);
+    }));
     // Pasted text comes whole (Event::Paste), not as keys to act on.
     if let Err(e) = execute!(io::stdout(), EnableMouseCapture, EnableBracketedPaste) {
         ratatui::restore();
@@ -637,6 +643,7 @@ fn key_event(name: &str) -> Option<KeyEvent> {
         "space" => (KeyCode::Char(' '), KeyModifiers::NONE),
         "backspace" => (KeyCode::Backspace, KeyModifiers::NONE),
         "f5" => (KeyCode::F(5), KeyModifiers::NONE),
+        "s-f5" => (KeyCode::F(5), KeyModifiers::SHIFT),
         "f7" => (KeyCode::F(7), KeyModifiers::NONE),
         s if s.starts_with("c-") && s.len() == 3 => {
             (KeyCode::Char(s.chars().nth(2)?), KeyModifiers::CONTROL)

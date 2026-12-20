@@ -47,6 +47,9 @@ impl Search {
 impl App {
     /// Opens the search window, with the last search in it.
     pub fn open_search(&mut self) {
+        if !self.window_fits() {
+            return self.say("The screen is too small for this window");
+        }
         if self.repo.is_none() {
             return self.say("These files are not in a repository: there is nothing to search");
         }
@@ -56,9 +59,10 @@ impl App {
         self.search = Some(s);
     }
 
+    /// Closes the window. A search under way goes on: its answer is there
+    /// when the window opens again.
     pub(super) fn close_search(&mut self) {
-        if let Some(mut s) = self.search.take() {
-            s.stop();
+        if let Some(s) = self.search.take() {
             self.last_search = Some(s);
         }
     }
@@ -71,10 +75,10 @@ impl App {
         let Some(s) = self.search.as_mut() else {
             return;
         };
-        s.stop();
         if s.query.is_empty() {
             return;
         }
+        s.stop();
         let stop = Arc::new(AtomicBool::new(false));
         s.running = Some(Arc::clone(&stop));
         s.id += 1;
@@ -94,7 +98,12 @@ impl App {
     /// first.
     pub fn apply_grep(&mut self, id: u64, found: Result<Grep, String>) {
         let current = self.file().map(|f| f.path.clone());
-        let Some(s) = self.search.as_mut().filter(|s| s.id == id) else {
+        // In the window, or in the one closed while it searched.
+        let Some(s) = [self.search.as_mut(), self.last_search.as_mut()]
+            .into_iter()
+            .flatten()
+            .find(|s| s.id == id && s.running.is_some())
+        else {
             return;
         };
         s.running = None;
@@ -108,7 +117,10 @@ impl App {
 
     /// Whether a search is under way (for `--snapshot`, which waits).
     pub fn searching(&self) -> bool {
-        self.search.as_ref().is_some_and(|s| s.running.is_some())
+        [&self.search, &self.last_search]
+            .into_iter()
+            .flatten()
+            .any(|s| s.running.is_some())
     }
 
     /// Opens the file of a line found and shows the line.
@@ -151,8 +163,7 @@ impl App {
 
     fn type_query(&mut self, text: &str) {
         if let Some(s) = self.search.as_mut() {
-            let line = text.lines().next().unwrap_or_default();
-            s.query.extend(line.chars().filter(|c| !c.is_control()));
+            super::find::add_typed(&mut s.query, text);
         }
     }
 
@@ -204,10 +215,10 @@ impl App {
                     KeyCode::Enter => {
                         // A new query is looked for; the same one opens the
                         // line chosen.
-                        let (fresh, sel) = self
-                            .search
-                            .as_ref()
-                            .map_or((true, 0), |s| (s.query != s.searched, s.sel));
+                        let (fresh, sel) = self.search.as_ref().map_or((true, 0), |s| {
+                            let answered = matches!(s.found, Some(Ok(_))) || s.running.is_some();
+                            (s.query != s.searched || !answered, s.sel)
+                        });
                         if fresh {
                             self.run_search();
                         } else {
@@ -228,6 +239,8 @@ impl App {
                     KeyCode::Down => self.move_search(1),
                     KeyCode::PageUp => self.move_search(-page),
                     KeyCode::PageDown => self.move_search(page),
+                    KeyCode::Home => self.move_search(isize::MIN / 2),
+                    KeyCode::End => self.move_search(isize::MAX / 2),
                     _ => {}
                 }
                 true

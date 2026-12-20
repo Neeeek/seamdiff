@@ -201,6 +201,7 @@ fn draw_toolbar(app: &mut App, buf: &mut Buffer) {
 
     let n = app.block_count();
     let diffs = match (app.current_block(), n) {
+        (_, 0) if app.view().is_some_and(|v| v.plain) => "Unchanged".to_string(),
         (_, 0)
             if app
                 .view()
@@ -208,7 +209,6 @@ fn draw_toolbar(app: &mut App, buf: &mut Buffer) {
         {
             "Contents differ".to_string()
         }
-        (_, 0) if app.view().is_some_and(|v| v.plain) => "Unchanged".to_string(),
         (_, 0) => "No differences".to_string(),
         (Some(i), n) => format!("Difference {} of {n}", i + 1),
         (None, 1) => "1 difference".to_string(),
@@ -339,6 +339,8 @@ const HELP: &[(&str, &str)] = &[
 /// The list of keys: in two columns where the screen is wide enough (the
 /// second from "View" on), else in one.
 fn draw_help(buf: &mut Buffer, area: Rect) {
+    // Two columns where both fit whole; on a short screen, no blank rows
+    // inside the frame.
     const COL: u16 = 76;
     let split = HELP.iter().position(|(k, d)| k.is_empty() && *d == "View");
     let columns: Vec<&[(&str, &str)]> = match split {
@@ -346,8 +348,13 @@ fn draw_help(buf: &mut Buffer, area: Rect) {
         _ => vec![HELP],
     };
     let rows = columns.iter().map(|c| c.len()).max().unwrap_or(0) as u16;
+    let pad = if rows + 4 <= area.height.saturating_sub(2) {
+        1
+    } else {
+        0
+    };
     let w = (COL * columns.len() as u16 + 4).min(area.width.saturating_sub(4));
-    let h = (rows + 4).min(area.height.saturating_sub(2));
+    let h = (rows + 2 + 2 * pad).min(area.height.saturating_sub(2));
     let r = Rect::new(
         area.x + (area.width - w) / 2,
         area.y + (area.height - h) / 2,
@@ -358,7 +365,7 @@ fn draw_help(buf: &mut Buffer, area: Rect) {
     for (c, column) in columns.iter().enumerate() {
         let x0 = r.x + c as u16 * COL;
         let cw = COL.min(r.right().saturating_sub(x0 + 1));
-        for (y, (k, d)) in (r.y + 2..).zip(column.iter()) {
+        for (y, (k, d)) in (r.y + 1 + pad..).zip(column.iter()) {
             if y >= r.bottom() - 1 {
                 break;
             }
@@ -524,7 +531,9 @@ fn draw_finder(app: &mut App, buf: &mut Buffer, area: Rect) {
         let y = list.y + (row - f.scroll) as u16;
         let bg = if row == f.sel { SELECTION_BG } else { PANEL_BG };
         fill(buf, Rect::new(list.x, y, list.width, 1), bg);
-        let path = &p.paths[hit.item];
+        let Some(path) = p.paths.get(hit.item) else {
+            continue;
+        };
         let status = app
             .file_at(path)
             .map_or(FileStatus::Unchanged, |f| f.status);
@@ -540,6 +549,7 @@ fn draw_finder(app: &mut App, buf: &mut Buffer, area: Rect) {
             list.width.saturating_sub(2),
             path,
             &hit.positions,
+            Keep::End,
             style,
             mark,
         );
@@ -551,6 +561,13 @@ fn draw_search(app: &mut App, buf: &mut Buffer, area: Rect) {
     let Some(s) = app.search.as_ref() else { return };
     let note = match (&s.running, &s.found) {
         (Some(_), _) => "searching…".to_string(),
+        // Typed since: the lines are those of the last search.
+        (None, Some(_)) if s.query != s.searched => {
+            format!(
+                "Enter: search  ·  lines with {}",
+                unicode::reveal(&s.searched)
+            )
+        }
         (None, Some(Ok(g))) if g.more => format!("the first {} lines", g.hits.len()),
         (None, Some(Ok(g))) if g.hits.len() == 1 => "1 line".to_string(),
         (None, Some(Ok(g))) => format!("{} lines", g.hits.len()),
@@ -612,29 +629,17 @@ fn draw_search(app: &mut App, buf: &mut Buffer, area: Rect) {
         let x = text(buf, x, y, width(&place) as u16, &place, dim.bg(bg));
         let x = x.max(list.x + 1 + path_w as u16) + 2;
         let line = hit.text.replace('\t', " ");
-        let mut line: String = line.trim_start().to_string();
-        let room = list.right().saturating_sub(x + 1) as usize;
-        let mut marks = occurrences(&line, &s.searched);
-        // The start of the line, unless that leaves the text found out:
-        // then from a little before it.
-        if let Some(&first) = marks.first() {
-            let before: String = line.chars().take(first).collect();
-            if width(&before) + s.searched.chars().count() > room {
-                let skip = first.saturating_sub(room / 3);
-                line = format!("…{}", line.chars().skip(skip + 1).collect::<String>());
-                marks = marks.iter().map(|&m| m - skip).collect();
-            }
-        }
-        if width(&line) > room {
-            line = truncate_right(&line, room);
-        }
+        let line = line.trim_start();
+        let room = list.right().saturating_sub(x + 1);
+        let marks = occurrences(line, &s.searched);
         draw_marked(
             buf,
             x,
             y,
-            room as u16,
-            &line,
+            room,
+            line,
             &marks,
+            Keep::Start,
             Style::new().fg(PANEL_FG).bg(bg),
             Style::new().fg(ACCENT).bg(bg).add_modifier(Modifier::BOLD),
         );
@@ -671,9 +676,81 @@ fn occurrences(line: &str, query: &str) -> Vec<usize> {
     out
 }
 
+/// Which part of a string too long for its room stays.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Keep {
+    /// The end (a path: its file name).
+    End,
+    /// The start, unless that leaves the first marked character out: then
+    /// from a little before it (a line found).
+    Start,
+}
+
+/// How `s` shows in `max` columns: its graphemes as `unicode::reveal`
+/// shows them, each with whether it holds a character at `marked` (indices
+/// of characters of `s`), cut as `keep` says, with `…` where it is cut.
+fn fit_marked(s: &str, marked: &[usize], max: usize, keep: Keep) -> Vec<(String, bool)> {
+    let mut parts = Vec::new();
+    let mut ci = 0;
+    for g in s.graphemes(true) {
+        let n = g.chars().count();
+        let m = (ci..ci + n).any(|i| marked.contains(&i));
+        parts.push((unicode::reveal(g).into_owned(), m));
+        ci += n;
+    }
+    let w = |p: &[(String, bool)]| p.iter().map(|(s, _)| width(s)).sum::<usize>();
+    if w(&parts) <= max {
+        return parts;
+    }
+    if max == 0 {
+        return Vec::new();
+    }
+    let ellipsis = || ("…".to_string(), false);
+    match keep {
+        Keep::End => {
+            let mut start = 0;
+            while start < parts.len() && w(&parts[start..]) + 1 > max {
+                start += 1;
+            }
+            let mut out = vec![ellipsis()];
+            out.extend(parts.drain(start..));
+            out
+        }
+        Keep::Start => {
+            let mut start = 0;
+            if let Some(f) = parts.iter().position(|(_, m)| *m)
+                && w(&parts[..=f]) + 1 > max
+            {
+                // The first mark at about a third of the room.
+                while start < f && w(&parts[start..f]) + 1 > max / 3 {
+                    start += 1;
+                }
+            }
+            let mut out = Vec::new();
+            let mut used = 0;
+            if start > 0 {
+                out.push(ellipsis());
+                used = 1;
+            }
+            let mut end = start;
+            while end < parts.len() && used + width(&parts[end].0) < max {
+                used += width(&parts[end].0);
+                end += 1;
+            }
+            if end == parts.len() - 1 && used + width(&parts[end].0) <= max {
+                end += 1;
+            }
+            out.extend(parts[start..end].iter().cloned());
+            if end < parts.len() {
+                out.push(ellipsis());
+            }
+            out
+        }
+    }
+}
+
 /// Writes `s` in `max` columns, the characters at `marked` (indices of its
-/// characters) in `mark`; a string too long loses its start. Hidden and
-/// control characters show as `unicode::reveal` shows them.
+/// characters) in `mark`, cut as `keep` says (`fit_marked`).
 #[allow(clippy::too_many_arguments)]
 fn draw_marked(
     buf: &mut Buffer,
@@ -682,36 +759,21 @@ fn draw_marked(
     max: u16,
     s: &str,
     marked: &[usize],
+    keep: Keep,
     style: Style,
     mark: Style,
 ) {
-    let parts: Vec<(String, bool)> = s
-        .chars()
-        .enumerate()
-        .map(|(i, c)| {
-            let shown = unicode::reveal(c.encode_utf8(&mut [0; 4])).into_owned();
-            (shown, marked.contains(&i))
-        })
-        .collect();
-    let total: usize = parts.iter().map(|(p, _)| width(p)).sum();
-    let max = max as usize;
-    let mut skip = 0;
+    let end = x.saturating_add(max);
     let mut x = x;
-    if total > max {
-        let mut w = total + 1;
-        while w > max && skip < parts.len() {
-            w -= width(&parts[skip].0);
-            skip += 1;
-        }
-        x = text(buf, x, y, 1, "…", style);
-    }
-    let end = x as usize + max.saturating_sub(if skip > 0 { 1 } else { 0 });
-    for (p, m) in &parts[skip..] {
-        let room = end.saturating_sub(x as usize) as u16;
-        if room == 0 {
-            break;
-        }
-        x = text(buf, x, y, room, p, if *m { mark } else { style });
+    for (p, m) in fit_marked(s, marked, max as usize, keep) {
+        x = text(
+            buf,
+            x,
+            y,
+            end.saturating_sub(x),
+            &p,
+            if m { mark } else { style },
+        );
     }
 }
 
@@ -768,7 +830,15 @@ fn draw_tree(app: &mut App, buf: &mut Buffer) {
         };
         let node = &pane.tree.nodes[id];
         let y = r.y + i as u16;
-        let selected = row == pane.sel;
+        // The selection, unless the tree on show does not hold the file on
+        // screen (an unchanged one, in the tree of changes) and the reader
+        // is not moving in it.
+        let selected = row == pane.sel
+            && (app.focus == Focus::Tree
+                || node.file.is_none()
+                || node
+                    .file
+                    .is_some_and(|leaf| app.file().is_some_and(|f| f.path == app.leaf_path(leaf))));
         let bg = if selected {
             if app.focus == Focus::Tree {
                 SELECTION_BG
@@ -1429,5 +1499,60 @@ fn draw_scrollbar(app: &App, buf: &mut Buffer, v: &FileView) {
             Some(c) => cell.set_symbol("▐").set_fg(*c).set_bg(bg),
             None => cell.set_symbol(" ").set_bg(bg),
         };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The text of `fit_marked`, the marked graphemes in brackets.
+    fn fit(s: &str, marked: &[usize], max: usize, keep: Keep) -> String {
+        fit_marked(s, marked, max, keep)
+            .into_iter()
+            .map(|(p, m)| if m { format!("[{p}]") } else { p })
+            .collect()
+    }
+
+    #[test]
+    fn marks_fit_their_room() {
+        assert_eq!(
+            fit("src/cart.ts", &[4, 5], 20, Keep::End),
+            "src/[c][a]rt.ts"
+        );
+        assert_eq!(fit("src/cart.ts", &[4, 5], 8, Keep::End), "…[c][a]rt.ts");
+        assert_eq!(fit("let total = 1;", &[4], 8, Keep::Start), "let [t]ot…");
+        // A mark past the room: from a little before it.
+        let line = format!("{} needle tail", "x".repeat(40));
+        let marks: Vec<usize> = (41..47).collect();
+        assert_eq!(
+            fit(&line, &marks, 20, Keep::Start),
+            "…xxxx [n][e][e][d][l][e] tail"
+        );
+    }
+
+    #[test]
+    fn marks_stay_on_their_characters() {
+        // A hidden character takes several columns, a combining one none.
+        let line = "a\u{200B}b e\u{301} needle";
+        let marks = occurrences(line, "needle");
+        assert_eq!(
+            fit(line, &marks, 40, Keep::Start),
+            "a⟨ZWSP⟩b e\u{301} [n][e][e][d][l][e]"
+        );
+        let cut = fit(
+            &format!("{line} and more and more"),
+            &marks,
+            24,
+            Keep::Start,
+        );
+        assert!(cut.contains("[n][e][e][d][l][e]"), "{cut}");
+    }
+
+    #[test]
+    fn occurrences_by_case() {
+        assert_eq!(occurrences("Sum sum", "sum"), [0, 1, 2, 4, 5, 6]);
+        assert_eq!(occurrences("Sum sum", "Sum"), [0, 1, 2]);
+        assert!(occurrences("ab", "abc").is_empty());
     }
 }
