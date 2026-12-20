@@ -6,6 +6,8 @@ Notable changes to SeamDiff. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-20
+
 ### Added
 
 - `--snapshot <file>.cells` writes the frame as text followed by a map of
@@ -182,7 +184,8 @@ First public release.
   characters, size limits, no `core.fsmonitor`, and a check that a reused pane
   still runs the viewer.
 
-[Unreleased]: https://github.com/Neeeek/seamdiff/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/Neeeek/seamdiff/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/Neeeek/seamdiff/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Neeeek/seamdiff/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Neeeek/seamdiff/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/Neeeek/seamdiff/compare/v0.4.0...v0.4.1
