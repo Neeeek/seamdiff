@@ -6,7 +6,7 @@ use ratatui::style::{Color, Modifier, Style};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-use crate::app::{App, Fetch, FileView, Focus, NO_BLOCK, digits};
+use crate::app::{App, Fetch, FileView, Focus, NO_BLOCK, TreeMode, digits};
 use crate::git::{ChangedFile, FileStatus};
 use crate::highlight::HlSpan;
 use crate::model::{BlockKind, Side, Span};
@@ -176,7 +176,12 @@ fn draw_toolbar(app: &mut App, buf: &mut Buffer) {
     let pos = app
         .current
         .and_then(|c| app.changes.tree.order.iter().position(|&f| f == c))
-        .map_or(0, |p| p + 1);
+        .map_or("–".to_string(), |p| (p + 1).to_string());
+    let pos = if app.current.is_none() {
+        "0".into()
+    } else {
+        pos
+    };
     x = text(
         buf,
         x,
@@ -197,6 +202,7 @@ fn draw_toolbar(app: &mut App, buf: &mut Buffer) {
         {
             "Contents differ".to_string()
         }
+        (_, 0) if app.view().is_some_and(|v| v.plain) => "Unchanged".to_string(),
         (_, 0) => "No differences".to_string(),
         (Some(i), n) => format!("Difference {} of {n}", i + 1),
         (None, 1) => "1 difference".to_string(),
@@ -311,6 +317,7 @@ const HELP: &[(&str, &str)] = &[
     ("f  Tab", "switch between the tree and the diff"),
     ("w", "ignore whitespace on / off"),
     ("t", "show / hide the file tree"),
+    ("a", "tree of every file of the project / of the changes"),
     ("r", "reload the changes"),
     ("F", "fetch the base from origin, reload (--branch)"),
     ("b  Backspace", "back to the repository list it came from"),
@@ -403,6 +410,7 @@ fn status_color(s: FileStatus) -> Color {
         FileStatus::Untracked => STATUS_UNTRACKED,
         FileStatus::Unmerged => STATUS_CONFLICT,
         FileStatus::Modified | FileStatus::Renamed | FileStatus::TypeChanged => STATUS_MODIFIED,
+        FileStatus::Unchanged => PANEL_FG,
     }
 }
 
@@ -412,7 +420,10 @@ fn draw_tree(app: &mut App, buf: &mut Buffer) {
     let header = Rect::new(r.x, g.toolbar.y + 1, r.width, 1);
     fill(buf, header, HEADER_BG);
     fill(buf, r, PANEL_BG);
-    let title = format!(" Changes  {} files", app.changed);
+    let title = match (&app.mode, &app.project) {
+        (TreeMode::Project, Some(p)) => format!(" Project  {} files", p.paths.len()),
+        _ => format!(" Changes  {} files", app.changed),
+    };
     text(
         buf,
         header.x,
@@ -468,25 +479,35 @@ fn draw_tree(app: &mut App, buf: &mut Buffer) {
                     Style::new().fg(PANEL_DIM).bg(bg),
                 );
                 let name = truncate_right(&node.name, max.saturating_sub(x) as usize);
+                // In the project tree, a folder with changes in it.
+                let fg = if node.marked {
+                    STATUS_MODIFIED
+                } else {
+                    PANEL_FG
+                };
                 text(
                     buf,
                     x,
                     y,
                     max.saturating_sub(x),
                     &name,
-                    Style::new().fg(PANEL_FG).bg(bg),
+                    Style::new().fg(fg).bg(bg),
                 );
             }
-            Some(fi) => {
-                let f = &app.files[fi];
+            Some(leaf) => {
                 x += 2;
-                let mut style = Style::new().fg(status_color(f.status)).bg(bg);
-                if f.status == FileStatus::Deleted {
+                let file = app.file_at(app.leaf_path(leaf));
+                let status = file.map_or(FileStatus::Unchanged, |f| f.status);
+                let mut style = Style::new().fg(status_color(status)).bg(bg);
+                if status == FileStatus::Deleted {
                     style = style.add_modifier(Modifier::CROSSED_OUT);
                 }
                 let name = truncate_right(&node.name, max.saturating_sub(x) as usize);
                 x = text(buf, x, y, max.saturating_sub(x), &name, style);
-                if f.status == FileStatus::Renamed && f.old_path != f.path {
+                if let Some(f) = file
+                    && f.status == FileStatus::Renamed
+                    && f.old_path != f.path
+                {
                     let old = f.old_path.rsplit('/').next().unwrap_or(&f.old_path);
                     if old != node.name {
                         let s = format!(" ← {}", unicode::reveal(old));
@@ -524,6 +545,9 @@ fn draw_headers(app: &App, buf: &mut Buffer) {
         fill(buf, r, HEADER_BG);
     }
     let Some(f) = app.file() else { return };
+    if f.status == FileStatus::Unchanged {
+        return draw_plain_header(app, buf, f);
+    }
     if let Some(side) = app.single() {
         return draw_single_header(app, buf, f, side);
     }
@@ -615,7 +639,8 @@ fn single_label(f: &ChangedFile) -> (&'static str, Color, Option<String>) {
         FileStatus::Modified
         | FileStatus::Renamed
         | FileStatus::TypeChanged
-        | FileStatus::Unmerged => ("NEW FILE", STATUS_ADDED, None),
+        | FileStatus::Unmerged
+        | FileStatus::Unchanged => ("NEW FILE", STATUS_ADDED, None),
     }
 }
 
@@ -679,6 +704,49 @@ fn draw_single_header(app: &App, buf: &mut Buffer, f: &ChangedFile, side: Side) 
     }
 }
 
+/// The header of an unchanged file: its path and, on the right, the version
+/// it is read from.
+fn draw_plain_header(app: &App, buf: &mut Buffer, f: &ChangedFile) {
+    let g = app.geom;
+    let y = g.toolbar.y + 1;
+    let r = Rect::new(
+        g.right_nums.x,
+        y,
+        g.right_nums.width + g.right_code.width + g.scrollbar.width,
+        1,
+    );
+    fill(buf, r, HEADER_BG);
+    if app.focus == Focus::Diff {
+        buf[(r.x, y)]
+            .set_symbol("▎")
+            .set_style(Style::new().fg(ACCENT).bg(HEADER_BG));
+    }
+    let max = r.right().saturating_sub(1);
+    let x = r.x + 2;
+    let room = max.saturating_sub(x) as usize;
+    let version = app.spec.right.label();
+    let pw = width(&unicode::reveal(&f.path));
+    text(
+        buf,
+        x,
+        y,
+        max.saturating_sub(x),
+        &truncate_left(&f.path, room),
+        Style::new().fg(PANEL_FG).bg(HEADER_BG),
+    );
+    if pw + 3 + width(&version) <= room {
+        let w = width(&version) as u16;
+        text(
+            buf,
+            max - w,
+            y,
+            w,
+            &version,
+            Style::new().fg(HEADER_FG).bg(HEADER_BG),
+        );
+    }
+}
+
 fn draw_editor(app: &App, buf: &mut Buffer, v: &FileView, side: Side) {
     let g = app.geom;
     let (code, nums) = match side {
@@ -693,7 +761,7 @@ fn draw_editor(app: &App, buf: &mut Buffer, v: &FileView, side: Side) {
     // A file shown alone is new or deleted throughout: plain code on a light
     // tint reads better than every line in the color of a change, and the
     // tint still says which it is.
-    let tint = app.single().map(single_tint);
+    let tint = app.single().filter(|_| !v.plain).map(single_tint);
 
     for row in 0..g.body_h {
         let y = code.y + row;

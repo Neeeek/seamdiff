@@ -6,6 +6,13 @@ Notable changes to SeamDiff. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `a` switches the file tree to every file of the project, so the code around
+  the changes can be read: any file opens from it, an unchanged one alone,
+  with its highlighting. Folders with changes in them start open and are
+  colored.
+
 ### Fixed
 
 - An untracked repository inside the project was a row without a name in

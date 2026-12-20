@@ -112,6 +112,46 @@ fn nested_repository() {
     insta::assert_snapshot!(frame(nested_repo(), &[], "]", "100x12"));
 }
 
+// Every file of the project (`a`). Its tree: assets, logo.bin, docs,
+// delivery.md, lib (closed: no changes in it), src and its files, README.md.
+shot!(project_tree, [], "a");
+shot!(project_and_back, [], "a a");
+shot!(project_unchanged_file, [], "a G");
+shot!(project_unchanged_ignore_whitespace, [], "a G w");
+shot!(project_next_from_last, [], "a G ]");
+shot!(project_prev_from_last, [], "a G [");
+// src/coupon.ts did not change in the working tree: between catalog.ts and
+// discount.ts.
+shot!(project_next_from_unchanged, [], "a j j j j j j ]");
+shot!(project_prev_from_unchanged, [], "a j j j j j j [");
+shot!(project_next_change_from_unchanged, [], "a G tab n");
+shot!(project_click_file, [], "a click:10,13");
+shot!(project_unchanged_then_changes, [], "a G a");
+shot!(project_staged, ["--staged"], "a");
+shot!(project_range, ["main..feature/cart"], "a");
+shot!(project_narrow, [], "a", "60x20");
+
+/// A project with folders that hold no changes: its tree is app, main.ts,
+/// lib (closed), README.md; lib holds format (closed) and money.ts.
+fn folders_frame(keys: &str) -> String {
+    frame(folders_repo(), &[], keys, "100x14")
+}
+
+#[test]
+fn project_folders_closed() {
+    insta::assert_snapshot!(folders_frame("a"));
+}
+
+#[test]
+fn project_folder_opens() {
+    insta::assert_snapshot!(folders_frame("a j l j j"));
+}
+
+#[test]
+fn project_reload_keeps_folders() {
+    insta::assert_snapshot!(folders_frame("a j l j j r"));
+}
+
 /// The long catalog alone, for scrolling.
 fn catalog_frame(keys: &str) -> String {
     frame(long_repo(), &[], keys, "160x40")
@@ -186,6 +226,16 @@ fn files_pair_next_change() {
 #[test]
 fn files_pair_ignore_whitespace() {
     insta::assert_snapshot!(files_frame("w"));
+}
+
+#[test]
+fn files_pair_no_project() {
+    insta::assert_snapshot!(files_frame("a"));
+}
+
+#[test]
+fn project_of_a_clean_repository() {
+    insta::assert_snapshot!(frame(&projects().join("alpha"), &[], "a j", "100x12"));
 }
 
 #[test]

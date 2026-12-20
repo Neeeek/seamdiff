@@ -77,6 +77,7 @@ impl App {
                 }
                 return;
             }
+            KeyCode::Char('a') if !ctrl => return self.toggle_project(),
             KeyCode::Char('w' | 'W') => return self.set_ignore_ws(!self.ignore_ws),
             KeyCode::Char('r') => {
                 if let Err(e) = self.reload() {

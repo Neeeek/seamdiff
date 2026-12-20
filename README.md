@@ -316,6 +316,7 @@ seamdiff -h               # all of it
 | `f` `Tab`                  | move between the tree and the diff      |
 | `w`                        | ignore whitespace on / off (below)      |
 | `t`                        | show / hide the file tree               |
+| `a`                        | tree of every file / of the changes (below) |
 | `r`                        | reload the changes                      |
 | `F`                        | fetch the base from origin, reload      |
 | `b` `Backspace`            | back to the repository list it came from |
@@ -324,6 +325,13 @@ seamdiff -h               # all of it
 
 In the tree, `j` and `k` choose a file, which opens at once, `h` and `l` (or
 `Space`) close and open a folder, and `Enter` goes to the diff.
+
+`a` switches the tree to every file of the project, as it is in the version
+under review (the working tree, the index or a revision): the files git
+tracks and, in the working tree, the untracked ones it does not ignore. The
+folders with changes start open and are colored, the changed files keep their
+colors. Any file opens from it: an unchanged one is shown alone, to be read.
+`]` and `[` still go through the changed files only, from the nearest one.
 
 Letter keys also work with a Russian, Ukrainian or Belarusian layout on: the
 key counts, not the letter it types, so `n` is the same key as `т`. (`,` opens

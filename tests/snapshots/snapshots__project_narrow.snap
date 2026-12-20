@@ -1,0 +1,50 @@
+---
+source: tests/snapshots.rs
+expression: "frame(shop(), & [], \"a\", \"60x20\")"
+---
+  ↑  ↓  │  ← 1/7 files →  │ Contents differ
+ HEAD (d0b375e)  …/logo.bin   ▎Working tree
+
+
+
+
+
+      Binary file, 8 B                   Binary file, 9 B
+
+
+
+
+
+
+
+
+
+
+
+ The screen is too narrow for the tree
+--- backgrounds
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+--- legend
+a #2b2d30
+b #26282c
+c #1e1f22
+d #3d3f43

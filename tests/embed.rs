@@ -307,6 +307,17 @@ fn keys() {
     insta::assert_snapshot!("keys_shift_n", host.frame());
 }
 
+/// `a` shows every file of the project; `G` in it opens an unchanged one.
+#[test]
+fn project_tree() {
+    let mut host = Host::start(shop(), &[], "120x30");
+    host.frame();
+    host.key("a");
+    host.frame();
+    host.key("G");
+    insta::assert_snapshot!("project_unchanged", host.frame());
+}
+
 #[test]
 fn keys_scroll() {
     let mut host = Host::start(long_repo(), &[], "120x30");
