@@ -5,19 +5,18 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
-use ratatui::crossterm::event::{
-    Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
-};
-use ratatui::layout::Position;
+use ratatui::crossterm::event::Event;
 
-use super::{App, Focus, Msg, TreeMode};
-use crate::git::{FileStatus, Grep};
+use super::{App, Mark, Msg, Overlay};
+use crate::git::Grep;
 use crate::model::Side;
+use crate::prompt::{Action, Prompt};
 
 /// The search window: what is typed and what the last search found.
 #[derive(Debug, Default)]
 pub struct Search {
-    pub query: String,
+    /// What is typed, and the place in the list of lines found.
+    pub prompt: Prompt,
     /// What the shown results were found for.
     pub searched: String,
     pub found: Option<Result<Grep, String>>,
@@ -25,8 +24,6 @@ pub struct Search {
     pub running: Option<Arc<AtomicBool>>,
     /// Tells the answer of the search under way from older ones.
     pub id: u64,
-    pub sel: usize,
-    pub scroll: usize,
 }
 
 impl Search {
@@ -42,6 +39,13 @@ impl Search {
             s.store(true, Ordering::Relaxed);
         }
     }
+
+    /// Whether `Enter` looks for the query, rather than going to the line
+    /// chosen: a query edited since, or one without an answer to go to.
+    fn fresh(&self) -> bool {
+        let answered = matches!(self.found, Some(Ok(_))) || self.running.is_some();
+        self.prompt.query != self.searched || !answered
+    }
 }
 
 impl App {
@@ -53,18 +57,9 @@ impl App {
         if self.repo.is_none() {
             return self.say("These files are not in a repository: there is nothing to search");
         }
-        self.help = false;
-        self.finder = None;
+        self.close_overlay();
         let s = self.last_search.take().unwrap_or_default();
-        self.search = Some(s);
-    }
-
-    /// Closes the window. A search under way goes on: its answer is there
-    /// when the window opens again.
-    pub(super) fn close_search(&mut self) {
-        if let Some(s) = self.search.take() {
-            self.last_search = Some(s);
-        }
+        self.overlay = Overlay::Search(s);
     }
 
     /// Looks for what is typed, in the background.
@@ -72,21 +67,20 @@ impl App {
         let Some(repo) = self.repo.clone() else {
             return;
         };
-        let Some(s) = self.search.as_mut() else {
+        let Overlay::Search(s) = &mut self.overlay else {
             return;
         };
-        if s.query.is_empty() {
+        if s.prompt.query.is_empty() {
             return;
         }
         s.stop();
         let stop = Arc::new(AtomicBool::new(false));
         s.running = Some(Arc::clone(&stop));
         s.id += 1;
-        s.searched = s.query.clone();
+        s.searched = s.prompt.query.clone();
         s.found = None;
-        s.sel = 0;
-        s.scroll = 0;
-        let (tx, review, id, query) = (self.msgs.clone(), self.id, s.id, s.query.clone());
+        s.prompt.rewind();
+        let (tx, review, id, query) = (self.msgs.clone(), self.id, s.id, s.searched.clone());
         let src = self.spec.right.clone();
         thread::spawn(move || {
             let found = repo.grep(&src, &query, &stop);
@@ -98,8 +92,12 @@ impl App {
     /// first.
     pub fn apply_grep(&mut self, id: u64, found: Result<Grep, String>) {
         let current = self.file().map(|f| f.path.clone());
+        let open = match &mut self.overlay {
+            Overlay::Search(s) => Some(s),
+            _ => None,
+        };
         // In the window, or in the one closed while it searched.
-        let Some(s) = [self.search.as_mut(), self.last_search.as_mut()]
+        let Some(s) = [open, self.last_search.as_mut()]
             .into_iter()
             .flatten()
             .find(|s| s.id == id && s.running.is_some())
@@ -117,7 +115,7 @@ impl App {
 
     /// Whether a search is under way (for `--snapshot`, which waits).
     pub fn searching(&self) -> bool {
-        [&self.search, &self.last_search]
+        [self.search(), self.last_search.as_ref()]
             .into_iter()
             .flatten()
             .any(|s| s.running.is_some())
@@ -125,31 +123,20 @@ impl App {
 
     /// Opens the file of a line found and shows the line.
     fn go_to_hit(&mut self, i: usize) {
-        let hit = match self.search.as_ref().and_then(|s| s.found.as_ref()) {
+        let hit = match self.search().and_then(|s| s.found.as_ref()) {
             Some(Ok(g)) => g.hits.get(i).cloned(),
             _ => None,
         };
         let Some(hit) = hit else { return };
-        self.close_search();
-        let unchanged = self
-            .file_at(&hit.path)
-            .is_none_or(|f| f.status == FileStatus::Unchanged);
-        if unchanged && self.mode == TreeMode::Changes && self.load_project() {
-            self.mode = TreeMode::Project;
-        }
-        self.open_path(&hit.path);
-        self.reveal_current();
-        self.focus = Focus::Diff;
+        self.close_overlay();
+        self.show_file(&hit.path);
         self.goto_line(hit.line.saturating_sub(1));
     }
 
     /// Scrolls the right side so that `line` (from 0) is at the anchor, and
     /// marks it until the view moves.
     pub fn goto_line(&mut self, line: usize) {
-        let side = match self.single() {
-            Some(s) => s,
-            None => Side::Right,
-        };
+        let side = self.single().unwrap_or(Side::Right);
         let Some(v) = self.view() else { return };
         if line >= v.lines(side).len() {
             return self.say("That line is not shown: the file cannot be shown as text");
@@ -158,116 +145,40 @@ impl App {
         self.master = side;
         self.top = (line as isize - a).clamp(0, self.max_top(side));
         self.nav = None;
-        self.mark = Some((side, line, self.top));
-    }
-
-    fn type_query(&mut self, text: &str) {
-        if let Some(s) = self.search.as_mut() {
-            super::find::add_typed(&mut s.query, text);
-        }
-    }
-
-    fn move_search(&mut self, delta: isize) {
-        let h = self.geom.finder_list.height.max(1) as usize;
-        if let Some(s) = self.search.as_mut() {
-            let last = s.hits().saturating_sub(1) as isize;
-            s.sel = (s.sel as isize + delta).clamp(0, last) as usize;
-            if s.sel < s.scroll {
-                s.scroll = s.sel;
-            } else if s.sel >= s.scroll + h {
-                s.scroll = s.sel + 1 - h;
-            }
-        }
+        self.mark = Some(Mark {
+            side,
+            line,
+            top: self.top,
+        });
     }
 
     /// What an event does while the search window is open; `false` for one
     /// it leaves to the rest of the viewer (a new size, `F5`).
     pub(super) fn search_event(&mut self, ev: &Event) -> bool {
-        let page = (self.geom.finder_list.height as isize - 1).max(1);
-        match ev {
-            Event::Key(k) if k.kind != KeyEventKind::Release => {
-                let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
-                let alt = k.modifiers.contains(KeyModifiers::ALT);
-                if k.code == KeyCode::F(5) {
-                    self.close_search();
-                    return false;
-                }
-                self.flash = None;
-                if ctrl {
-                    if let Event::Key(k) = crate::keys::to_latin(ev.clone()) {
-                        match k.code {
-                            KeyCode::Char('g' | 'c') => self.close_search(),
-                            KeyCode::Char('u') => {
-                                if let Some(s) = self.search.as_mut() {
-                                    s.query.clear();
-                                }
-                            }
-                            KeyCode::Char('p' | 'k') => self.move_search(-1),
-                            KeyCode::Char('n' | 'j') => self.move_search(1),
-                            _ => {}
-                        }
-                    }
-                    return true;
-                }
-                match k.code {
-                    KeyCode::Char(c) if !alt => self.type_query(c.encode_utf8(&mut [0; 4])),
-                    KeyCode::Esc => self.close_search(),
-                    KeyCode::Enter => {
-                        // A new query is looked for; the same one opens the
-                        // line chosen.
-                        let (fresh, sel) = self.search.as_ref().map_or((true, 0), |s| {
-                            let answered = matches!(s.found, Some(Ok(_))) || s.running.is_some();
-                            (s.query != s.searched || !answered, s.sel)
-                        });
-                        if fresh {
-                            self.run_search();
-                        } else {
-                            self.go_to_hit(sel);
-                        }
-                    }
-                    KeyCode::Backspace => {
-                        let emptied = self
-                            .search
-                            .as_mut()
-                            .is_some_and(|s| s.query.pop().is_none());
-                        if emptied {
-                            self.close_search();
-                            self.swallow_backspace = true;
-                        }
-                    }
-                    KeyCode::Up => self.move_search(-1),
-                    KeyCode::Down => self.move_search(1),
-                    KeyCode::PageUp => self.move_search(-page),
-                    KeyCode::PageDown => self.move_search(page),
-                    KeyCode::Home => self.move_search(isize::MIN / 2),
-                    KeyCode::End => self.move_search(isize::MAX / 2),
-                    _ => {}
-                }
-                true
-            }
-            Event::Paste(t) => {
-                self.type_query(t);
-                true
-            }
-            Event::Mouse(m) => {
-                let p = Position::new(m.column, m.row);
-                let list = self.geom.finder_list;
-                match m.kind {
-                    MouseEventKind::Down(MouseButton::Left) => {
-                        if list.contains(p) {
-                            let scroll = self.search.as_ref().map_or(0, |s| s.scroll);
-                            self.go_to_hit(scroll + (p.y - list.y) as usize);
-                        } else if !self.geom.finder_box.contains(p) {
-                            self.close_search();
-                        }
-                    }
-                    MouseEventKind::ScrollDown => self.move_search(3),
-                    MouseEventKind::ScrollUp => self.move_search(-3),
-                    _ => {}
-                }
-                true
-            }
-            _ => false,
+        let place = self.geom.prompt;
+        let Overlay::Search(s) = &mut self.overlay else {
+            return false;
+        };
+        let action = s.prompt.read(ev, s.hits(), place);
+        let fresh = s.fresh();
+        if action == Action::Pass {
+            return false;
         }
+        if matches!(ev, Event::Key(_)) {
+            self.flash = None;
+        }
+        match action {
+            Action::Pass | Action::Nothing | Action::Moved | Action::Edited => {}
+            // Enter looks for a new query; a click on a line, and Enter on
+            // the same query, go to the line.
+            Action::Accept(_) if fresh && matches!(ev, Event::Key(_)) => self.run_search(),
+            Action::Accept(i) => self.go_to_hit(i),
+            Action::Close => self.close_overlay(),
+            Action::CloseHeld => {
+                self.close_overlay();
+                self.swallow_backspace = true;
+            }
+        }
+        true
     }
 }

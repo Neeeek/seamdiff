@@ -130,7 +130,7 @@ fn reload_under_the_finder() {
     let frame = draw(&mut app);
     assert!(frame.contains("2 of 2"), "{frame}");
     keys(&mut app, "z⏎");
-    assert!(app.finder.is_some(), "z.txt is gone: nothing to open");
+    assert!(app.finder().is_some(), "z.txt is gone: nothing to open");
 }
 
 /// The mark of a line found stays with its file.
@@ -161,7 +161,7 @@ fn a_search_closed_while_running() {
     assert!(draw(&mut app).contains("1 line"));
     // Enter goes to it.
     keys(&mut app, "⏎");
-    assert!(app.search.is_none());
+    assert!(app.search().is_none());
     assert_eq!(app.file().map(|f| f.path.as_str()), Some("a.txt"));
 }
 
@@ -171,14 +171,14 @@ fn enter_after_a_failure_searches_again() {
     let dir = repo(&[("a.txt", "needle\n")]);
     let (mut app, rx) = review(&dir);
     keys(&mut app, "/needle");
-    if let Some(s) = app.search.as_mut() {
+    if let super::Overlay::Search(s) = &mut app.overlay {
         s.searched = "needle".into();
         s.found = Some(Err("it failed".into()));
     }
     keys(&mut app, "⏎");
     answer(&mut app, &rx);
     assert!(matches!(
-        app.search.as_ref().and_then(|s| s.found.as_ref()),
+        app.search().and_then(|s| s.found.as_ref()),
         Some(Ok(g)) if g.hits.len() == 1
     ));
 }

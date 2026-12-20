@@ -129,9 +129,9 @@ impl App {
     /// Selects the file on screen in the side panel, opening its folders.
     pub(super) fn reveal_current(&mut self) {
         let Some(idx) = self.current else { return };
-        let leaf = match (&self.mode, &self.project) {
-            (TreeMode::Project, Some(p)) => p.paths.binary_search(&self.files[idx].path).ok(),
-            _ => Some(idx),
+        let leaf = match self.shown_project() {
+            Some(p) => p.paths.binary_search(&self.files[idx].path).ok(),
+            None => Some(idx),
         };
         if let Some(leaf) = leaf
             && let Some(row) = self.pane_mut().tree.reveal(leaf)
@@ -143,9 +143,9 @@ impl App {
 
     /// The path of a leaf of the side panel's tree.
     pub fn leaf_path(&self, leaf: usize) -> &str {
-        match (&self.mode, &self.project) {
-            (TreeMode::Project, Some(p)) => &p.paths[leaf],
-            _ => &self.files[leaf].path,
+        match self.shown_project() {
+            Some(p) => &p.paths[leaf],
+            None => &self.files[leaf].path,
         }
     }
 

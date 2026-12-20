@@ -16,15 +16,14 @@ pub struct Hit {
 /// The finder's window: what is typed and what it matches.
 #[derive(Debug, Default)]
 pub struct Finder {
-    pub query: String,
+    /// What is typed, and the place in the list of `hits`.
+    pub prompt: crate::prompt::Prompt,
     pub hits: Vec<Hit>,
     /// How many paths match in all, `hits` holds the best of them.
     pub total: usize,
     /// The typed letters read as the keys of a Latin layout, when only they
     /// found something (`сфке` typed for `cart`).
     pub as_latin: Option<String>,
-    pub sel: usize,
-    pub scroll: usize,
 }
 
 fn is_boundary(c: char) -> bool {
@@ -120,10 +119,10 @@ impl Finder {
     /// Matches the query against `paths`. An empty query lists `first` (the
     /// changed files), then the others in order.
     pub fn update(&mut self, paths: &[String], first: &[usize]) {
-        self.sel = 0;
-        self.scroll = 0;
+        self.prompt.rewind();
         self.as_latin = None;
-        if self.query.is_empty() {
+        let query = self.prompt.query.clone();
+        if query.is_empty() {
             let mut seen = vec![false; paths.len()];
             let mut hits = Vec::new();
             for &i in first.iter().filter(|&&i| i < paths.len()) {
@@ -145,10 +144,10 @@ impl Finder {
                 .collect();
             return;
         }
-        self.search(paths, &self.query.clone());
+        self.search(paths, &query);
         if self.total == 0 {
-            let latin = crate::keys::latin_str(&self.query);
-            if latin != self.query {
+            let latin = crate::keys::latin_str(&query);
+            if latin != query {
                 self.search(paths, &latin);
                 if self.total > 0 {
                     self.as_latin = Some(latin);
@@ -178,22 +177,6 @@ impl Finder {
         hits.truncate(KEEP);
         self.hits = hits;
     }
-
-    /// Moves the selection by `delta`, within the matches.
-    pub fn move_by(&mut self, delta: isize) {
-        let last = self.hits.len().saturating_sub(1) as isize;
-        self.sel = (self.sel as isize + delta).clamp(0, last) as usize;
-    }
-
-    /// Scrolls so that the selection is among the `height` rows shown.
-    pub fn keep_visible(&mut self, height: usize) {
-        let h = height.max(1);
-        if self.sel < self.scroll {
-            self.scroll = self.sel;
-        } else if self.sel >= self.scroll + h {
-            self.scroll = self.sel + 1 - h;
-        }
-    }
 }
 
 #[cfg(test)]
@@ -203,7 +186,10 @@ mod tests {
     fn best(query: &str, paths: &[&str]) -> Vec<String> {
         let paths: Vec<String> = paths.iter().map(|s| s.to_string()).collect();
         let mut f = Finder {
-            query: query.into(),
+            prompt: crate::prompt::Prompt {
+                query: query.into(),
+                ..Default::default()
+            },
             ..Finder::default()
         };
         f.update(&paths, &[]);
@@ -274,7 +260,10 @@ mod tests {
     fn typed_in_the_wrong_layout() {
         let paths = vec!["src/cart.ts".to_string()];
         let mut f = Finder {
-            query: "сфке".into(),
+            prompt: crate::prompt::Prompt {
+                query: "сфке".into(),
+                ..Default::default()
+            },
             ..Finder::default()
         };
         f.update(&paths, &[]);

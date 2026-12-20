@@ -5,16 +5,18 @@ use ratatui::crossterm::event::{
 };
 use ratatui::layout::{Position, Rect};
 
-use super::{App, Focus};
+use super::{App, Focus, Overlay};
 use crate::model::Side;
 
 impl App {
     pub fn handle(&mut self, ev: Event) {
-        // The finder takes what is typed as it is, not by key.
-        if self.finder.is_some() && self.finder_event(&ev) {
-            return;
-        }
-        if self.search.is_some() && self.search_event(&ev) {
+        // The windows take what is typed as it is, not by key.
+        let taken = match self.overlay {
+            Overlay::Finder(_) => self.finder_event(&ev),
+            Overlay::Search(_) => self.search_event(&ev),
+            Overlay::None | Overlay::Help => false,
+        };
+        if taken {
             return;
         }
         match crate::keys::to_latin(ev) {
@@ -23,9 +25,8 @@ impl App {
             Event::Resize(w, h) => {
                 self.set_area(Rect::new(0, 0, w, h));
                 // A window that no longer shows would still take the keys.
-                if !self.window_fits() {
-                    self.finder = None;
-                    self.close_search();
+                if !self.window_fits() && !matches!(self.overlay, Overlay::Help) {
+                    self.close_overlay();
                 }
             }
             _ => {}
@@ -55,9 +56,7 @@ impl App {
         // F5 reloads (with Shift, fetches first, like F), whatever is open:
         // herdr and Claude Code send it when the review is called again.
         if k.code == KeyCode::F(5) {
-            self.help = false;
-            self.finder = None;
-            self.close_search();
+            self.close_overlay();
             self.swallow_backspace = false;
             if shift {
                 return self.reload_and_fetch();
@@ -75,8 +74,8 @@ impl App {
             self.swallow_backspace = false;
         }
 
-        if self.help {
-            self.help = false;
+        if matches!(self.overlay, Overlay::Help) {
+            self.close_overlay();
             if matches!(
                 k.code,
                 KeyCode::Char('q') | KeyCode::Esc | KeyCode::Char('?') | KeyCode::F(1)
@@ -96,7 +95,7 @@ impl App {
                 return;
             }
             KeyCode::Char('?') | KeyCode::F(1) => {
-                self.help = true;
+                self.show_help();
                 return;
             }
             // Ctrl+B scrolls a page up.
@@ -249,8 +248,8 @@ impl App {
             MouseEventKind::ScrollRight => self.hscroll_by(6),
             MouseEventKind::Down(MouseButton::Left) => {
                 self.flash = None;
-                if self.help {
-                    self.help = false;
+                if matches!(self.overlay, Overlay::Help) {
+                    self.close_overlay();
                     return;
                 }
                 if g.tree.contains(p) {
