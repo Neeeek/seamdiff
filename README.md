@@ -276,6 +276,9 @@ It is the same viewer, drawn by Claude Code, so a few things differ from herdr:
   characters of other scripts.
 - When Claude asks you something, the review gives up the whole window; a click
   on it brings it back.
+- Text pasted into the finder or the search arrives like a key: the first
+  line goes in, but a paste that is just the name of a key (`end`, `f5`)
+  acts as that key.
 
 The command is for Claude Code in the terminal: the desktop app does not have
 it. Anywhere else, run `seamdiff` [by itself](#in-any-terminal).
@@ -399,8 +402,9 @@ came from somewhere else.
   repository's `.git/config`, so leave `fetch=true` off if you open reviews of
   repositories you do not trust.
 - One exception, as with `git diff`: in a partial clone (`--filter`), git
-  fetches the versions of the changed files it does not have yet, from the
-  remote in `.git/config`. The text search (`/`) never does.
+  fetches the files you open that it does not have yet (the changed ones
+  first), from the remote in `.git/config`. The text search (`/`) never does,
+  with git 2.44 or later.
 - Before reusing an open review, the plugin checks that the pane still runs
   the viewer it started (herdr reuses pane ids after a restart), so it never
   types into another pane.

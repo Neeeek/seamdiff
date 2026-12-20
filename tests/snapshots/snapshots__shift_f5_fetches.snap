@@ -2,7 +2,7 @@
 source: tests/snapshots.rs
 expression: "frame(shop(), & [\"--branch\"], \"s-f5\", \"160x40\")"
 ---
-  ↑  ↓  │  ← 1/8 files →  │ Contents differ                                                       base 67c2962 (main)  ↔  Working tree   ·  fetching…   ?  help
+  ↑  ↓  │  ← 1/8 files →  │ Contents differ                                                     base 67c2962 (main)  ↔  Working tree   ·  not fetched   ?  help
  Changes  8 files                  │ base 67c2962 (main)  assets/logo.bin                           ▎Working tree
  ▾ assets                          │
      logo.bin                      │
@@ -41,7 +41,7 @@ expression: "frame(shop(), & [\"--branch\"], \"s-f5\", \"160x40\")"
                                    │
                                    │
                                    │
- Reloaded: 8 changed files                                              n/N next/prev change   ]/[ next/prev file   w whitespace   t tree   ? all keys   q quit
+ Fetch failed, the base is local: no remote named origin                n/N next/prev change   ]/[ next/prev file   w whitespace   t tree   ? all keys   q quit
 --- backgrounds
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbcbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb

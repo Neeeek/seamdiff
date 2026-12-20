@@ -5,18 +5,57 @@ use ratatui::crossterm::event::{
 };
 use ratatui::layout::{Position, Rect};
 
+use std::time::{Duration, Instant};
+
 use super::{App, Focus, Overlay};
 use crate::model::Side;
+use crate::prompt::Action;
 
 impl App {
+    /// What an event does while the finder or the search is open; `false`
+    /// for one it leaves to the rest of the viewer (a new size, `F5`).
+    fn window_event(&mut self, ev: &Event) -> bool {
+        if !matches!(self.overlay, Overlay::Finder(_) | Overlay::Search(_)) {
+            return false;
+        }
+        let Some(place) = crate::prompt::place(self.geom.area) else {
+            // Too small to show: it would take keys unseen.
+            self.close_overlay();
+            return false;
+        };
+        let (action, fresh) = match &mut self.overlay {
+            Overlay::Finder(f) => (f.prompt.read(ev, f.hits.len(), place), false),
+            Overlay::Search(s) => (s.prompt.read(ev, s.hits(), place), s.fresh()),
+            Overlay::None | Overlay::Help => return false,
+        };
+        if action == Action::Pass {
+            return false;
+        }
+        if matches!(ev, Event::Key(_)) {
+            self.flash = None;
+        }
+        let finder = matches!(self.overlay, Overlay::Finder(_));
+        match action {
+            Action::Pass | Action::Nothing | Action::Moved => {}
+            Action::Edited if finder => self.update_finder(),
+            Action::Edited => {}
+            Action::Close => self.close_overlay(),
+            Action::CloseHeld => {
+                self.close_overlay();
+                self.swallow_backspace = Some(Instant::now());
+            }
+            Action::Enter(i) | Action::Click(i) if finder => self.choose(i),
+            // Enter looks for a query not yet looked for; on the same one,
+            // and with a click, it goes to the line.
+            Action::Enter(_) if fresh => self.run_search(),
+            Action::Enter(i) | Action::Click(i) => self.go_to_hit(i),
+        }
+        true
+    }
+
     pub fn handle(&mut self, ev: Event) {
         // The windows take what is typed as it is, not by key.
-        let taken = match self.overlay {
-            Overlay::Finder(_) => self.finder_event(&ev),
-            Overlay::Search(_) => self.search_event(&ev),
-            Overlay::None | Overlay::Help => false,
-        };
-        if taken {
+        if self.window_event(&ev) {
             return;
         }
         match crate::keys::to_latin(ev) {
@@ -30,6 +69,12 @@ impl App {
                 }
             }
             _ => {}
+        }
+        // The mark of a line found goes once the view moves, for good.
+        if let Some(m) = self.mark
+            && self.top_of(m.side) != m.top
+        {
+            self.mark = None;
         }
     }
 
@@ -57,7 +102,7 @@ impl App {
         // herdr and Claude Code send it when the review is called again.
         if k.code == KeyCode::F(5) {
             self.close_overlay();
-            self.swallow_backspace = false;
+            self.swallow_backspace = None;
             if shift {
                 return self.reload_and_fetch();
             }
@@ -66,12 +111,14 @@ impl App {
             }
             return;
         }
-        // Backspace held down after it closed a window: until another key.
-        if self.swallow_backspace {
-            if k.code == KeyCode::Backspace {
-                return;
-            }
-            self.swallow_backspace = false;
+        // Backspace held down after it closed a window: the repeats, which
+        // come closer together than presses do.
+        if let Some(last) = self.swallow_backspace.take()
+            && k.code == KeyCode::Backspace
+            && last.elapsed() < Duration::from_millis(500)
+        {
+            self.swallow_backspace = Some(Instant::now());
+            return;
         }
 
         if matches!(self.overlay, Overlay::Help) {

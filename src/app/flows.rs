@@ -10,10 +10,12 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
 use ratatui::buffer::Buffer;
-use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{
+    Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
 use ratatui::layout::Rect;
 
-use super::{App, Msg};
+use super::{App, Msg, Overlay};
 use crate::git::{GREP_MAX, Repo, Source};
 
 fn git(dir: &Path, args: &[&str]) {
@@ -70,8 +72,14 @@ fn repo(files: &[(&str, &str)]) -> Temp {
 }
 
 fn review(dir: &Path) -> (App, Receiver<Msg>) {
+    review_of(dir, &[])
+}
+
+/// A review of `revs`, as on the command line.
+fn review_of(dir: &Path, revs: &[&str]) -> (App, Receiver<Msg>) {
     let repo = Repo::discover(dir).unwrap();
-    let spec = repo.spec(&[], false, false).unwrap();
+    let revs: Vec<String> = revs.iter().map(|r| r.to_string()).collect();
+    let spec = repo.spec(&revs, false, false).unwrap();
     let files = repo.changes(&spec).unwrap();
     let (jobs, _) = channel();
     let (msgs, rx) = channel();
@@ -92,7 +100,7 @@ fn keys(app: &mut App, keys: &str) {
 }
 
 fn draw(app: &mut App) -> String {
-    let area = Rect::new(0, 0, 120, 30);
+    let area = app.geom.area;
     let mut buf = Buffer::empty(area);
     crate::render::draw(app, &mut buf);
     (0..area.height)
@@ -191,16 +199,172 @@ fn grep_stops_and_keeps_to_its_limit() {
     let dir = repo(&[("many.txt", &many)]);
     let repo = Repo::discover(&dir).unwrap();
     let run = AtomicBool::new(false);
-    let found = repo.grep(&Source::Worktree, "needle", &run).unwrap();
+    let found = repo.grep(&Source::Worktree, true, "needle", &run).unwrap();
     assert_eq!(found.hits.len(), GREP_MAX);
     assert!(found.more);
 
     let stop = AtomicBool::new(true);
-    assert!(repo.grep(&Source::Worktree, "needle", &stop).is_err());
+    assert!(repo.grep(&Source::Worktree, true, "needle", &stop).is_err());
 
     let rev = Source::Rev {
         rev: "no-such-revision".into(),
         label: String::new(),
     };
-    assert!(repo.grep(&rev, "needle", &run).is_err());
+    assert!(repo.grep(&rev, true, "needle", &run).is_err());
+}
+
+fn click(app: &mut App, x: u16, y: u16) {
+    app.handle(Event::Mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: x,
+        row: y,
+        modifiers: KeyModifiers::NONE,
+    }));
+}
+
+/// A reload forgets the lines found, which may have moved: Enter looks
+/// again.
+#[test]
+fn a_reload_forgets_the_lines_found() {
+    let dir = repo(&[("a.txt", "one\nneedle\n")]);
+    fs::write(dir.join("a.txt"), "one\nneedle\nmore\n").unwrap();
+    let (mut app, rx) = review(&dir);
+    keys(&mut app, "/needle⏎⎋");
+    answer(&mut app, &rx);
+    fs::write(dir.join("a.txt"), "zero\none\ntwo\nneedle\n").unwrap();
+    app.reload().unwrap();
+    keys(&mut app, "/");
+    assert!(draw(&mut app).contains("Enter looks for the text"));
+    keys(&mut app, "⏎");
+    answer(&mut app, &rx);
+    keys(&mut app, "⏎");
+    let m = app.mark.expect("a line marked");
+    assert_eq!(m.line, 3);
+}
+
+/// Only the repeats of a held Backspace are swallowed, not a press later.
+#[test]
+fn a_later_backspace_goes_back() {
+    let dir = repo(&[("a.txt", "a\n")]);
+    fs::write(dir.join("a.txt"), "b\n").unwrap();
+    let (mut app, _rx) = review(&dir);
+    app.from_list = true;
+    let back = Event::Key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE));
+    keys(&mut app, "o");
+    app.handle(back.clone());
+    assert!(app.finder().is_none());
+    app.handle(back.clone());
+    assert!(!app.back, "a repeat is swallowed");
+    app.swallow_backspace = Some(std::time::Instant::now() - Duration::from_secs(1));
+    app.handle(back);
+    assert!(app.back, "a press a second later goes back");
+}
+
+/// A click right after a new size still lands in the list.
+#[test]
+fn a_click_after_a_resize() {
+    let dir = repo(&[("a.txt", "a\n"), ("b.txt", "b\n")]);
+    fs::write(dir.join("a.txt"), "changed\n").unwrap();
+    let (mut app, _rx) = review(&dir);
+    keys(&mut app, "o");
+    draw(&mut app);
+    app.handle(Event::Resize(120, 30));
+    let list = crate::prompt::place(app.geom.area).unwrap().list;
+    click(&mut app, list.x + 2, list.y + 1);
+    assert!(app.finder().is_none());
+    assert_eq!(app.file().map(|f| f.path.as_str()), Some("b.txt"));
+}
+
+/// The selection stays on show when the window gets lower.
+#[test]
+fn the_selection_after_a_resize() {
+    let files: Vec<(String, String)> = (0..30)
+        .map(|i| (format!("f{i:02}.txt"), "x\n".to_string()))
+        .collect();
+    let files: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(p, t)| (p.as_str(), t.as_str()))
+        .collect();
+    let dir = repo(&files);
+    fs::write(dir.join("f00.txt"), "y\n").unwrap();
+    let (mut app, _rx) = review(&dir);
+    keys(&mut app, "o");
+    draw(&mut app);
+    for _ in 0..15 {
+        app.handle(Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)));
+    }
+    app.handle(Event::Resize(120, 12));
+    let frame = draw(&mut app);
+    assert!(frame.contains("f15.txt"), "{frame}");
+}
+
+/// The mark goes once the view moves, and stays gone when it moves back.
+#[test]
+fn the_mark_goes_for_good() {
+    let text: String = (0..200).map(|i| format!("line {i}\n")).collect();
+    let dir = repo(&[("long.txt", &text)]);
+    fs::write(dir.join("long.txt"), text.replace("line 100", "zebra")).unwrap();
+    let (mut app, rx) = review(&dir);
+    keys(&mut app, "/zebra⏎");
+    answer(&mut app, &rx);
+    keys(&mut app, "⏎");
+    assert!(app.mark.is_some());
+    keys(&mut app, "jk");
+    assert!(app.mark.is_none());
+}
+
+/// In a review of a revision against the working tree, untracked files are
+/// not part of it: neither in the project nor found by the search.
+#[test]
+fn untracked_files_out_of_a_revision_review() {
+    let dir = repo(&[("a.txt", "needle\n")]);
+    fs::write(dir.join("new.txt"), "needle too\n").unwrap();
+    let (mut app, rx) = review_of(&dir, &["HEAD"]);
+    assert!(app.load_project());
+    let paths = &app.project.as_ref().unwrap().paths;
+    assert_eq!(paths, &["a.txt"]);
+    keys(&mut app, "/needle⏎");
+    answer(&mut app, &rx);
+    let hits: Vec<&str> = match app.search().and_then(|s| s.found.as_ref()) {
+        Some(Ok(g)) => g.hits.iter().map(|h| h.path.as_str()).collect(),
+        _ => Vec::new(),
+    };
+    assert_eq!(hits, ["a.txt"]);
+}
+
+/// A search whose review is closed stops.
+#[test]
+fn a_search_stops_with_its_review() {
+    let dir = repo(&[("a.txt", "needle\n")]);
+    let (mut app, _rx) = review(&dir);
+    keys(&mut app, "/needle⏎");
+    let Overlay::Search(s) = &app.overlay else {
+        panic!("the search is open")
+    };
+    let stop = s.running.clone().expect("a search under way");
+    drop(app);
+    assert!(stop.load(Ordering::Relaxed));
+}
+
+/// Files git cannot read: the lines found come with a warning, and none
+/// found is not a failure.
+#[cfg(unix)]
+#[test]
+fn grep_with_unreadable_files() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = repo(&[("a.txt", "keep\n")]);
+    let locked = dir.join("locked.txt");
+    fs::write(&locked, "keep\n").unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    if fs::read(&locked).is_ok() {
+        return; // root reads it all the same
+    }
+    let repo = Repo::discover(&dir).unwrap();
+    let run = AtomicBool::new(false);
+    let found = repo.grep(&Source::Worktree, true, "keep", &run).unwrap();
+    assert_eq!(found.hits.len(), 1);
+    assert!(found.warning.is_some());
+    let none = repo.grep(&Source::Worktree, true, "absent", &run).unwrap();
+    assert!(none.hits.is_empty());
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
 }

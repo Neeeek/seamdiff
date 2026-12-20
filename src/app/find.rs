@@ -1,11 +1,8 @@
 //! The finder: a file of the project by the letters of its name (`o`,
 //! `Ctrl+P`).
 
-use ratatui::crossterm::event::Event;
-
 use super::{App, Overlay};
 use crate::finder::Finder;
-use crate::prompt::Action;
 
 impl App {
     /// Opens the finder on every file of the project.
@@ -39,7 +36,7 @@ impl App {
     }
 
     /// Opens the file of row `i` and closes the finder.
-    fn choose(&mut self, i: usize) {
+    pub(super) fn choose(&mut self, i: usize) {
         let path = match (self.finder(), &self.project) {
             (Some(f), Some(p)) => f.hits.get(i).and_then(|h| p.paths.get(h.item)).cloned(),
             _ => None,
@@ -51,34 +48,6 @@ impl App {
 
     /// Whether the windows of the finder and the search fit on the screen.
     pub fn window_fits(&self) -> bool {
-        let a = self.geom.area;
-        a.width >= 24 && a.height >= 8
-    }
-
-    /// What an event does while the finder is open; `false` for one it
-    /// leaves to the rest of the viewer (a new size, `F5`).
-    pub(super) fn finder_event(&mut self, ev: &Event) -> bool {
-        let place = self.geom.prompt;
-        let Overlay::Finder(f) = &mut self.overlay else {
-            return false;
-        };
-        let action = f.prompt.read(ev, f.hits.len(), place);
-        if action == Action::Pass {
-            return false;
-        }
-        if matches!(ev, Event::Key(_)) {
-            self.flash = None;
-        }
-        match action {
-            Action::Pass | Action::Nothing | Action::Moved => {}
-            Action::Edited => self.update_finder(),
-            Action::Accept(i) => self.choose(i),
-            Action::Close => self.close_overlay(),
-            Action::CloseHeld => {
-                self.close_overlay();
-                self.swallow_backspace = true;
-            }
-        }
-        true
+        crate::prompt::place(self.geom.area).is_some()
     }
 }

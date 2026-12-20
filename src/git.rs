@@ -34,6 +34,9 @@ pub struct GrepHit {
 pub struct Grep {
     pub hits: Vec<GrepHit>,
     pub more: bool,
+    /// What git said about files it could not read: the lines found are not
+    /// all there are.
+    pub warning: Option<String>,
 }
 
 /// How long `--fetch` waits for the remote.
@@ -165,6 +168,11 @@ fn git_cmd(dir: &Path) -> Command {
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("LC_ALL", "C")
         .stdin(Stdio::null());
+    // Unit tests run git as the viewer does, not with the settings of
+    // whoever runs them.
+    #[cfg(test)]
+    c.env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1");
     c
 }
 
@@ -505,15 +513,16 @@ impl Repo {
     /// Every file of the project in `src`, the version under review: what
     /// git tracks there and, in the working tree, the untracked files it
     /// does not ignore. Sorted, each once.
-    pub fn all_files(&self, src: &Source) -> Result<Vec<String>> {
+    pub fn all_files(&self, src: &Source, untracked: bool) -> Result<Vec<String>> {
         let out = match src {
-            Source::Worktree => self.git(&[
+            Source::Worktree if untracked => self.git(&[
                 "ls-files",
                 "-z",
                 "--cached",
                 "--others",
                 "--exclude-standard",
             ])?,
+            Source::Worktree => self.git(&["ls-files", "-z", "--cached"])?,
             Source::Index => self.git(&["ls-files", "-z", "--cached"])?,
             Source::Rev { rev, .. } => self.git(&["ls-tree", "-r", "-z", "--name-only", rev])?,
             Source::File(_) => String::new(),
@@ -525,7 +534,7 @@ impl Repo {
     /// `src`; `None` where there is nothing to look in. The repository's
     /// own settings could change what it prints (`grep.column`) or make it
     /// fail (`submodule.recurse` with `--untracked`): they are overridden.
-    fn grep_command(&self, src: &Source, query: &str) -> Option<Command> {
+    fn grep_command(&self, src: &Source, untracked: bool, query: &str) -> Option<Command> {
         let mut c = git_cmd(&self.root);
         // -i folds Cyrillic and other letters only in a UTF-8 locale. A
         // partial clone would fetch every file it lacks from its remote, with
@@ -539,7 +548,8 @@ impl Repo {
             c.arg("-i");
         }
         match src {
-            Source::Worktree => c.args(["--untracked", "--exclude-standard"]),
+            Source::Worktree if untracked => c.args(["--untracked", "--exclude-standard"]),
+            Source::Worktree => &mut c,
             Source::Index => c.arg("--cached"),
             Source::Rev { .. } => &mut c,
             Source::File(_) => return None,
@@ -557,11 +567,15 @@ impl Repo {
     pub fn grep(
         &self,
         src: &Source,
+        untracked: bool,
         query: &str,
         stop: &AtomicBool,
     ) -> std::result::Result<Grep, String> {
         let query = query.lines().next().unwrap_or_default();
-        let Some(mut cmd) = self.grep_command(src, query).filter(|_| !query.is_empty()) else {
+        let Some(mut cmd) = self
+            .grep_command(src, untracked, query)
+            .filter(|_| !query.is_empty())
+        else {
             return Ok(Grep::default());
         };
         let prefix = match src {
@@ -634,8 +648,10 @@ impl Repo {
             // Not all of it: nobody waits for this answer.
             return Err("stopped".into());
         }
-        // 1: nothing found.
-        if killed || status.success() || status.code() == Some(1) && err.trim().is_empty() {
+        // 0: found, 1: not found; either may come with complaints about
+        // files git could not read.
+        if killed || status.success() || status.code() == Some(1) {
+            found.warning = git_error(&err);
             return Ok(found);
         }
         Err(git_error(&err).unwrap_or_else(|| format!("git grep failed ({status})")))
@@ -764,26 +780,39 @@ pub fn split_lines(s: &str) -> Vec<String> {
 
 /// One line of `git grep -n -z`: `path\0line\0text\n`; a long text is cut.
 fn read_hit(r: &mut impl BufRead) -> Option<GrepHit> {
-    let mut field = |end: u8| -> Option<Vec<u8>> {
-        let mut buf = Vec::new();
-        let n = r.read_until(end, &mut buf).ok()?;
-        if n == 0 {
-            return None;
-        }
-        if buf.last() == Some(&end) {
-            buf.pop();
-        }
-        Some(buf)
-    };
-    let path = String::from_utf8_lossy(&field(0)?).into_owned();
-    let line = String::from_utf8_lossy(&field(0)?).trim().parse().ok()?;
-    let mut text = field(b'\n')?;
-    if text.len() > GREP_LINE_MAX {
-        text.truncate(GREP_LINE_MAX);
-    }
+    let path = String::from_utf8_lossy(&read_field(r, 0, usize::MAX)?).into_owned();
+    let line = String::from_utf8_lossy(&read_field(r, 0, 32)?)
+        .trim()
+        .parse()
+        .ok()?;
+    let text = read_field(r, b'\n', GREP_LINE_MAX)?;
     // A character cut in two is replaced, the rest kept.
     let text = String::from_utf8_lossy(&text).into_owned();
     Some(GrepHit { path, line, text })
+}
+
+/// Reads up to `end` and past it, keeping the first `keep` bytes: a line
+/// of a huge file is not held whole. `None` at the end of the output.
+fn read_field(r: &mut impl BufRead, end: u8, keep: usize) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut any = false;
+    loop {
+        let buf = r.fill_buf().ok()?;
+        if buf.is_empty() {
+            return any.then_some(out);
+        }
+        any = true;
+        let (n, done) = match buf.iter().position(|&b| b == end) {
+            Some(i) => (i, true),
+            None => (buf.len(), false),
+        };
+        let room = keep.saturating_sub(out.len());
+        out.extend_from_slice(&buf[..n.min(room)]);
+        r.consume(if done { n + 1 } else { n });
+        if done {
+            return Some(out);
+        }
+    }
 }
 
 /// The paths in the output of `git ls-files -z` / `ls-tree -z`: without the
@@ -804,6 +833,23 @@ fn project_paths(out: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hits_read_in_small_pieces() {
+        // A reader that hands out a few bytes at a time: a field spans many.
+        let long = "x".repeat(GREP_LINE_MAX + 500);
+        let out = format!("a.txt\x007\x00{long}\nb.txt\x0012\x00short\n");
+        let mut r = BufReader::with_capacity(7, out.as_bytes());
+        let first = read_hit(&mut r).unwrap();
+        assert_eq!((first.path.as_str(), first.line), ("a.txt", 7));
+        assert_eq!(first.text.len(), GREP_LINE_MAX);
+        let second = read_hit(&mut r).unwrap();
+        assert_eq!(
+            (second.path.as_str(), second.line, second.text.as_str()),
+            ("b.txt", 12, "short")
+        );
+        assert!(read_hit(&mut r).is_none());
+    }
 
     #[test]
     fn grep_lines() {

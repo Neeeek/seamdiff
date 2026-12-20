@@ -150,8 +150,6 @@ pub struct Geometry {
     pub btn_next_diff: Rect,
     pub btn_prev_file: Rect,
     pub btn_next_file: Rect,
-    /// The window of the finder or the search, set when it is drawn.
-    pub prompt: crate::prompt::Place,
 }
 
 impl Geometry {
@@ -252,9 +250,10 @@ pub struct App {
     recent_plain: VecDeque<usize>,
     /// The help, the finder or the search, while open.
     pub overlay: Overlay,
-    /// A window was closed by `Backspace` on an empty line: more of them,
-    /// held down, do not go back to the repository list.
-    swallow_backspace: bool,
+    /// When a window was closed by `Backspace` on an empty line, or the
+    /// last repeat of it: more of them, held down, do not go back to the
+    /// repository list.
+    swallow_backspace: Option<Instant>,
     /// The text search last closed, to open again as it was.
     last_search: Option<search::Search>,
     pub mark: Option<Mark>,
@@ -344,7 +343,7 @@ impl App {
             project: None,
             recent_plain: VecDeque::new(),
             overlay: Overlay::None,
-            swallow_backspace: false,
+            swallow_backspace: None,
             last_search: None,
             mark: None,
             current: None,
@@ -461,8 +460,17 @@ impl App {
                 Content::Error(e) => (Vec::new(), Some(e)),
             }
         };
+        let plain_missing = f.status == FileStatus::Unchanged && matches!(rc, Content::Missing);
         let (left, left_note) = unpack(lc);
-        let (right, right_note) = unpack(rc);
+        let (right, mut right_note) = unpack(rc);
+        if plain_missing {
+            // Listed by git (added, then deleted from the disk), but not there.
+            right_note = Some(match &self.spec.right {
+                Source::Worktree => "Not in the working tree".to_string(),
+                Source::Index => "Not in the index".to_string(),
+                other => format!("Not in {}", other.label()),
+            });
+        }
         let mut v = FileView {
             left: Arc::new(left),
             right: Arc::new(right),
@@ -578,9 +586,16 @@ impl App {
         } else if let Some(&first) = self.changes.tree.order.first() {
             self.open(first);
         }
-        // The finder holds places in the list of files, which changed.
+        // The finder holds places in the list of files, and the search
+        // lines of files: both changed.
         if self.finder().is_some() {
             self.update_finder();
+        }
+        if let Overlay::Search(s) = &mut self.overlay {
+            s.forget();
+        }
+        if let Some(s) = &mut self.last_search {
+            s.forget();
         }
         self.say(format!("Reloaded: {} changed files", self.changed));
         Ok(())

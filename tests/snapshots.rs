@@ -224,6 +224,14 @@ shot!(finder_wrong_layout_path, [], "o ы к с . с ф к е ю е ы");
 shot!(finder_too_small, [], "o", "60x7");
 shot!(help_short_screen, [], "?", "120x30");
 shot!(shift_f5_fetches, ["--branch"], "s-f5");
+// A long query searched, then edited: the note on the right keeps to its
+// half of the line.
+shot!(
+    search_long_note,
+    [],
+    "/ a b c d e f g h i j a b c d e f g h i j a b c d e f g h i j a b c d e f g h i j a b c d e f g h i j a b c d e f g h i j enter z",
+    "100x14"
+);
 
 #[test]
 fn unchanged_binary_file() {
