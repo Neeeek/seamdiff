@@ -11,6 +11,7 @@ mod highlight;
 mod keys;
 mod model;
 mod picker;
+mod prompt;
 mod render;
 mod snapshot;
 mod theme;

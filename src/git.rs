@@ -366,7 +366,7 @@ impl Repo {
         }
         // A daemon git started (a credential cache) may hold the pipe open.
         let err = rx.recv_timeout(Duration::from_secs(2)).unwrap_or_default();
-        Err(fetch_error(&err).unwrap_or_else(|| format!("git fetch failed ({status})")))
+        Err(git_error(&err).unwrap_or_else(|| format!("git fetch failed ({status})")))
     }
 
     /// Turns command line arguments into a comparison:
@@ -638,7 +638,7 @@ impl Repo {
         if killed || status.success() || status.code() == Some(1) && err.trim().is_empty() {
             return Ok(found);
         }
-        Err(fetch_error(&err).unwrap_or_else(|| format!("git grep failed ({status})")))
+        Err(git_error(&err).unwrap_or_else(|| format!("git grep failed ({status})")))
     }
 
     pub fn read(&self, src: &Source, path: &str) -> Content {
@@ -682,7 +682,7 @@ fn base_label(base: &str, from: &str, tip: Option<&str>) -> String {
 /// The line of git's complaint worth showing: the first that says what
 /// went wrong (ssh's own comes before git's "fatal:"), without the prefix,
 /// shortened.
-fn fetch_error(stderr: &str) -> Option<String> {
+fn git_error(stderr: &str) -> Option<String> {
     let lines: Vec<&str> = stderr
         .lines()
         .map(str::trim)
@@ -849,13 +849,13 @@ mod tests {
 
     #[test]
     fn fetch_errors() {
-        assert_eq!(fetch_error(""), None);
+        assert_eq!(git_error(""), None);
         assert_eq!(
-            fetch_error("fatal: unable to access 'https://x/': Could not resolve host: x\n\n"),
+            git_error("fatal: unable to access 'https://x/': Could not resolve host: x\n\n"),
             Some("unable to access 'https://x/': Could not resolve host: x".into())
         );
         assert_eq!(
-            fetch_error(&"e".repeat(200)).map(|s| s.chars().count()),
+            git_error(&"e".repeat(200)).map(|s| s.chars().count()),
             Some(121)
         );
         let ssh = "ssh: Could not resolve hostname x: Name or service not known\n\
@@ -863,7 +863,7 @@ mod tests {
                    Please make sure you have the correct access rights\n\
                    and the repository exists.\n";
         assert_eq!(
-            fetch_error(ssh),
+            git_error(ssh),
             Some("ssh: Could not resolve hostname x: Name or service not known".into())
         );
     }

@@ -108,6 +108,25 @@ impl FileView {
     }
 }
 
+/// What is drawn over the review and takes the keys first; one at a time.
+#[derive(Debug, Default)]
+pub enum Overlay {
+    #[default]
+    None,
+    Help,
+    Finder(crate::finder::Finder),
+    Search(search::Search),
+}
+
+/// A line a search went to, marked until the view moves: in the file on
+/// screen (opening another one forgets it), at the scroll it was shown at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mark {
+    pub side: Side,
+    pub line: usize,
+    pub top: isize,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Focus {
     Tree,
@@ -131,9 +150,8 @@ pub struct Geometry {
     pub btn_next_diff: Rect,
     pub btn_prev_file: Rect,
     pub btn_next_file: Rect,
-    /// The finder's window and its list, set when they are drawn.
-    pub finder_box: Rect,
-    pub finder_list: Rect,
+    /// The window of the finder or the search, set when it is drawn.
+    pub prompt: crate::prompt::Place,
 }
 
 impl Geometry {
@@ -232,17 +250,14 @@ pub struct App {
     pub project: Option<Project>,
     /// Unchanged files opened, the latest last.
     recent_plain: VecDeque<usize>,
-    /// The finder, while it is open.
-    pub finder: Option<crate::finder::Finder>,
-    /// The finder was closed by `Backspace` on an empty line: one more,
-    /// held down, does not go back to the repository list.
+    /// The help, the finder or the search, while open.
+    pub overlay: Overlay,
+    /// A window was closed by `Backspace` on an empty line: more of them,
+    /// held down, do not go back to the repository list.
     swallow_backspace: bool,
-    /// The text search, while its window is open, and the last one.
-    pub search: Option<search::Search>,
+    /// The text search last closed, to open again as it was.
     last_search: Option<search::Search>,
-    /// A line a search went to: side, line, and the scroll it was shown at;
-    /// marked until the view moves.
-    pub mark: Option<(Side, usize, isize)>,
+    pub mark: Option<Mark>,
     pub current: Option<usize>,
     views: HashMap<usize, FileView>,
     pub focus: Focus,
@@ -256,7 +271,6 @@ pub struct App {
     pub ignore_ws: bool,
     /// The difference reached with next / previous, while the view stays put.
     nav: Option<(usize, Side, isize)>,
-    pub help: bool,
     /// A short message shown in the status bar until `flash_until`.
     pub flash: Option<String>,
     pub flash_until: Option<Instant>,
@@ -329,9 +343,8 @@ impl App {
             mode: TreeMode::Changes,
             project: None,
             recent_plain: VecDeque::new(),
-            finder: None,
+            overlay: Overlay::None,
             swallow_backspace: false,
-            search: None,
             last_search: None,
             mark: None,
             current: None,
@@ -344,7 +357,6 @@ impl App {
             show_tree: true,
             ignore_ws,
             nav: None,
-            help: false,
             flash: None,
             flash_until: None,
             quit: false,
@@ -567,11 +579,54 @@ impl App {
             self.open(first);
         }
         // The finder holds places in the list of files, which changed.
-        if self.finder.is_some() {
+        if self.finder().is_some() {
             self.update_finder();
         }
         self.say(format!("Reloaded: {} changed files", self.changed));
         Ok(())
+    }
+
+    pub fn finder(&self) -> Option<&crate::finder::Finder> {
+        match &self.overlay {
+            Overlay::Finder(f) => Some(f),
+            _ => None,
+        }
+    }
+
+    pub fn search(&self) -> Option<&search::Search> {
+        match &self.overlay {
+            Overlay::Search(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    /// Closes what is over the review. A search under way goes on: its
+    /// answer is there when its window opens again.
+    pub(super) fn close_overlay(&mut self) {
+        if let Overlay::Search(s) = std::mem::take(&mut self.overlay) {
+            self.last_search = Some(s);
+        }
+    }
+
+    /// Shows the help over the review.
+    fn show_help(&mut self) {
+        self.close_overlay();
+        self.overlay = Overlay::Help;
+    }
+
+    /// Shows the file chosen in a window, in the tree that holds it.
+    fn show_file(&mut self, path: &str) {
+        let unchanged = self
+            .file_at(path)
+            .is_none_or(|f| f.status == FileStatus::Unchanged);
+        if unchanged && self.mode == TreeMode::Changes && self.load_project() {
+            // Only the project tree has it: show that one, so that the
+            // selection there is the file on screen.
+            self.mode = TreeMode::Project;
+        }
+        self.open_path(path);
+        self.reveal_current();
+        self.focus = Focus::Diff;
     }
 
     /// Shows `msg` in the status bar for a few seconds.
@@ -867,12 +922,16 @@ impl App {
     // Tree
     // ------------------------------------------------------------------
 
+    /// The project, when the side panel shows its tree.
+    pub fn shown_project(&self) -> Option<&Project> {
+        self.project
+            .as_ref()
+            .filter(|_| self.mode == TreeMode::Project)
+    }
+
     /// The tree in the side panel.
     pub fn pane(&self) -> &TreePane {
-        match (&self.mode, &self.project) {
-            (TreeMode::Project, Some(p)) => &p.pane,
-            _ => &self.changes,
-        }
+        self.shown_project().map_or(&self.changes, |p| &p.pane)
     }
 
     pub fn pane_mut(&mut self) -> &mut TreePane {
