@@ -898,6 +898,14 @@ impl Repo {
         u32::from_str_radix(out.split_whitespace().next()?, 8).ok()
     }
 
+    /// Whether `path` is in the index in several versions, a merge's
+    /// conflict not resolved yet.
+    fn unmerged(&self, path: &str) -> bool {
+        let spec = format!(":(literal){path}");
+        self.git(&["ls-files", "-u", "-z", "--", &spec])
+            .is_ok_and(|out| !out.is_empty())
+    }
+
     pub fn read(&self, src: &Source, path: &str) -> Content {
         match src {
             Source::Worktree => read_file(&self.root.join(os_name(path))),
@@ -920,6 +928,9 @@ impl Repo {
                     Ok((true, bytes, _)) => classify(bytes),
                     Ok((false, _, err)) => match self.git(&["cat-file", "-t", &spec]) {
                         Ok(t) if t.trim() == "commit" => Content::Error("Submodule".into()),
+                        _ if matches!(src, Source::Index) && self.unmerged(path) => Content::Error(
+                            "Unmerged: resolve the conflict and stage the file".into(),
+                        ),
                         _ => unread(&err),
                     },
                     Err(e) => Content::Error(e.to_string()),
@@ -1042,9 +1053,6 @@ fn read_hit(r: &mut impl BufRead) -> Option<GrepHit> {
 fn unread(err: &str) -> Content {
     if err.contains("does not exist") || err.is_empty() {
         return Content::Missing;
-    }
-    if err.contains("not at stage 0") {
-        return Content::Error("Unmerged: resolve the conflict and stage the file".into());
     }
     let first = err.lines().next().unwrap_or_default();
     let why = first.strip_prefix("fatal: ").unwrap_or(first);

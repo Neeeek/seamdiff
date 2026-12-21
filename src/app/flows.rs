@@ -19,7 +19,13 @@ use super::{App, Msg, Overlay};
 use crate::git::{GREP_MAX, Repo, Source};
 
 fn git(dir: &Path, args: &[&str]) {
-    let ok = Command::new("git")
+    assert!(git_ok(dir, args), "git {args:?}");
+}
+
+/// git as the tests' own user, with no settings of whoever runs them;
+/// whether it succeeded (a merge with conflicts does not).
+fn git_ok(dir: &Path, args: &[&str]) -> bool {
+    Command::new("git")
         .current_dir(dir)
         .args(args)
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -28,10 +34,11 @@ fn git(dir: &Path, args: &[&str]) {
         .env("GIT_AUTHOR_EMAIL", "ann@example.com")
         .env("GIT_COMMITTER_NAME", "Ann")
         .env("GIT_COMMITTER_EMAIL", "ann@example.com")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
         .status()
         .expect("git runs")
-        .success();
-    assert!(ok, "git {args:?}");
+        .success()
 }
 
 /// A repository made for a test, removed after it.
@@ -656,10 +663,7 @@ fn a_reload_sees_the_conflict_resolved() {
     app.reload().unwrap();
     assert!(app.conflict_base("a.txt").is_some(), "still conflicts");
     // Resolve: take main's line and merge.
-    let _ = Command::new("git")
-        .current_dir(&*dir)
-        .args(["merge", "-q", "origin/main"])
-        .output();
+    assert!(!git_ok(&dir, &["merge", "-q", "origin/main"]));
     fs::write(dir.join("a.txt"), "one\ntheirs\n").unwrap();
     git(&dir, &["commit", "-q", "-am", "Merge main"]);
     app.reload().unwrap();
@@ -768,13 +772,14 @@ fn an_unmerged_file_says_so() {
     git(&dir, &["switch", "-q", "main"]);
     fs::write(dir.join("a.txt"), "ours\n").unwrap();
     git(&dir, &["commit", "-qam", "Ours"]);
-    let _ = Command::new("git")
-        .current_dir(&*dir)
-        .args(["merge", "-q", "other"])
-        .output();
+    assert!(
+        !git_ok(&dir, &["merge", "-q", "other"]),
+        "the merge was meant to conflict"
+    );
     let repo = Repo::discover(&dir).unwrap();
     match repo.read(&Source::Index, "a.txt") {
         crate::git::Content::Error(e) => assert!(e.starts_with("Unmerged"), "{e}"),
+        crate::git::Content::Missing => panic!("read as missing"),
         _ => panic!("read as if fine"),
     }
     match repo.read(&Source::Index, "no-such.txt") {
