@@ -19,7 +19,13 @@ use super::{App, Msg, Overlay};
 use crate::git::{GREP_MAX, Repo, Source};
 
 fn git(dir: &Path, args: &[&str]) {
-    let ok = Command::new("git")
+    assert!(git_ok(dir, args), "git {args:?}");
+}
+
+/// git as the tests' own user, with no settings of whoever runs them;
+/// whether it succeeded (a merge with conflicts does not).
+fn git_ok(dir: &Path, args: &[&str]) -> bool {
+    Command::new("git")
         .current_dir(dir)
         .args(args)
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -28,10 +34,11 @@ fn git(dir: &Path, args: &[&str]) {
         .env("GIT_AUTHOR_EMAIL", "ann@example.com")
         .env("GIT_COMMITTER_NAME", "Ann")
         .env("GIT_COMMITTER_EMAIL", "ann@example.com")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
         .status()
         .expect("git runs")
-        .success();
-    assert!(ok, "git {args:?}");
+        .success()
 }
 
 /// A repository made for a test, removed after it.
@@ -445,8 +452,12 @@ fn trial_merge_conflicts() {
     git(&dir, &["branch", "clean", "feat"]);
     git(&dir, &["switch", "-q", "feat"]);
     let repo = Repo::discover(&dir).unwrap();
-    assert_eq!(repo.conflicts("main"), Some(vec!["a.txt".to_string()]));
-    assert_eq!(repo.conflicts("clean"), Some(Vec::new()));
+    let names = |t: Option<crate::git::Trial>| t.map(|t| t.files);
+    assert_eq!(
+        names(repo.conflicts("main")),
+        Some(vec!["a.txt".to_string()])
+    );
+    assert_eq!(names(repo.conflicts("clean")), Some(Vec::new()));
     assert_eq!(repo.conflicts("no-such-branch"), None);
 }
 
@@ -460,6 +471,7 @@ fn the_status_bar_says_why() {
     app.conflicts = Some(super::Conflicts {
         base: "origin/main".into(),
         files: ["a.txt".to_string()].into(),
+        here: ["a.txt".to_string()].into(),
     });
     app.flash = None;
     let frame = draw(&mut app);
@@ -646,14 +658,12 @@ fn a_reload_sees_the_conflict_resolved() {
     app.conflicts = Some(super::Conflicts {
         base: "origin/main".into(),
         files: ["a.txt".to_string()].into(),
+        here: ["a.txt".to_string()].into(),
     });
     app.reload().unwrap();
     assert!(app.conflict_base("a.txt").is_some(), "still conflicts");
     // Resolve: take main's line and merge.
-    let _ = Command::new("git")
-        .current_dir(&*dir)
-        .args(["merge", "-q", "origin/main"])
-        .output();
+    assert!(!git_ok(&dir, &["merge", "-q", "origin/main"]));
     fs::write(dir.join("a.txt"), "one\ntheirs\n").unwrap();
     git(&dir, &["commit", "-q", "-am", "Merge main"]);
     app.reload().unwrap();
@@ -712,4 +722,88 @@ fn grep_lines_lose_their_cr() {
     let run = AtomicBool::new(false);
     let found = repo.grep(&Source::Worktree, true, "second", &run).unwrap();
     assert_eq!(found.hits[0].text, "second line");
+}
+
+/// Changed files whose lines are the same say what changed instead.
+#[test]
+fn what_differs_besides_the_lines() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = repo(&[
+        ("crlf.txt", "a\nb\n"),
+        ("nonl.txt", "a\nb\n"),
+        ("mode.sh", "echo\n"),
+        ("real.txt", "target.txt"),
+        ("target.txt", "t\n"),
+    ]);
+    fs::write(dir.join("crlf.txt"), "a\r\nb\r\n").unwrap();
+    fs::write(dir.join("nonl.txt"), "a\nb").unwrap();
+    fs::set_permissions(dir.join("mode.sh"), fs::Permissions::from_mode(0o755)).unwrap();
+    fs::remove_file(dir.join("real.txt")).unwrap();
+    std::os::unix::fs::symlink("target.txt", dir.join("real.txt")).unwrap();
+    let (mut app, _rx) = review(&dir);
+    let mut said = Vec::new();
+    for i in 0..app.changed {
+        app.open(i);
+        let f = app.files[i].path.clone();
+        said.push(format!(
+            "{f}: {}",
+            app.view().unwrap().differs.clone().unwrap_or_default()
+        ));
+    }
+    said.sort();
+    assert_eq!(
+        said,
+        [
+            "crlf.txt: Only the line endings: LF → CRLF",
+            "mode.sh: Only the mode: 644 → 755",
+            "nonl.txt: Only the newline at the end removed",
+            "real.txt: Now a symbolic link: the right side is where it points",
+        ]
+    );
+}
+
+/// A version git cannot give is said, not shown as an empty file.
+#[test]
+fn an_unmerged_file_says_so() {
+    let dir = repo(&[("a.txt", "one\n")]);
+    git(&dir, &["switch", "-q", "-c", "other"]);
+    fs::write(dir.join("a.txt"), "theirs\n").unwrap();
+    git(&dir, &["commit", "-qam", "Theirs"]);
+    git(&dir, &["switch", "-q", "main"]);
+    fs::write(dir.join("a.txt"), "ours\n").unwrap();
+    git(&dir, &["commit", "-qam", "Ours"]);
+    assert!(
+        !git_ok(&dir, &["merge", "-q", "other"]),
+        "the merge was meant to conflict"
+    );
+    let repo = Repo::discover(&dir).unwrap();
+    match repo.read(&Source::Index, "a.txt") {
+        crate::git::Content::Error(e) => assert!(e.starts_with("Unmerged"), "{e}"),
+        crate::git::Content::Missing => panic!("read as missing"),
+        _ => panic!("read as if fine"),
+    }
+    match repo.read(&Source::Index, "no-such.txt") {
+        crate::git::Content::Missing => {}
+        _ => panic!("a missing file is just missing"),
+    }
+}
+
+/// The base renamed a file this branch changed, in the same line: the
+/// conflict is named by the new name, and the file here, under its old
+/// name, is marked too.
+#[test]
+fn a_conflict_in_a_file_the_base_renamed() {
+    let dir = repo(&[("old.txt", "one\ntwo\nthree\nfour\nfive\n")]);
+    git(&dir, &["switch", "-q", "-c", "feat"]);
+    fs::write(dir.join("old.txt"), "one\nmine\nthree\nfour\nfive\n").unwrap();
+    git(&dir, &["commit", "-q", "-am", "Mine"]);
+    git(&dir, &["switch", "-q", "main"]);
+    git(&dir, &["mv", "old.txt", "new.txt"]);
+    fs::write(dir.join("new.txt"), "one\ntheirs\nthree\nfour\nfive\n").unwrap();
+    git(&dir, &["commit", "-q", "-am", "Theirs"]);
+    git(&dir, &["switch", "-q", "feat"]);
+    let repo = Repo::discover(&dir).unwrap();
+    let t = repo.conflicts("main").unwrap();
+    assert_eq!(t.files, ["new.txt"]);
+    assert!(t.here.contains(&"old.txt".to_string()), "{:?}", t.here);
 }

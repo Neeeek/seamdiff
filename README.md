@@ -419,6 +419,11 @@ came from somewhere else.
 - Files over 8 MB are not loaded (blob sizes are asked of git first), symlinks
   show the path they point to and are not followed, and only regular files are
   read from the working tree.
+- The versions git keeps are shown as stored: no smudge filter or
+  `working-tree-encoding` runs to show them (those would be commands and
+  settings from the repository). So against the working tree, a file under
+  such a filter (a git-lfs text file, `ident`, an encoding) can show
+  differences `git diff` does not have.
 - The viewer runs git in the repository, so like `git status` it follows the
   repository's `.git/config`. `core.fsmonitor`, which would run a command from
   it on every look at the working tree, is turned off; clean filters still run,

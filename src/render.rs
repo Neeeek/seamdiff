@@ -223,8 +223,14 @@ fn draw_toolbar(app: &mut App, buf: &mut Buffer) {
         {
             "Contents differ".to_string()
         }
-        (_, 0) => "No differences".to_string(),
-        (Some(i), n) => format!("Difference {} of {n}", i + 1),
+        (_, 0) => match app.view().and_then(|v| v.differs.clone()) {
+            Some(d) => d,
+            None => "No differences".to_string(),
+        },
+        (Some(i), n) => match app.view().and_then(|v| v.differs.as_deref()) {
+            Some(d) => format!("Difference {} of {n}  ·  {d}", i + 1),
+            None => format!("Difference {} of {n}", i + 1),
+        },
         (None, 1) => "1 difference".to_string(),
         (None, n) => format!("{n} differences"),
     };
