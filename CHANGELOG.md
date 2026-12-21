@@ -6,6 +6,24 @@ Notable changes to SeamDiff. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A reload tries the merge with the fetched base again, so the conflict
+  labels go once the conflict is resolved (and come when a commit makes
+  one). In Claude Code, calling a review opened with a fetch again fetches
+  again, as in herdr.
+- A file that would conflict has its header label also when opened
+  unchanged, from the tree of every file.
+- A fetch left running when the review ends stops by itself after a minute.
+- Clearer messages: a branch with no commit in common with the base says
+  so; origin's HEAD naming a branch that is gone falls back to
+  `origin/main` and the rest; a repository git refuses gives git's reason.
+- `--files`: long paths in the headers keep the files' names.
+- Small things: the agent's name is quoted in the command the repository
+  list shows, lines found in CRLF files no longer end in `·`, the installer's
+  `wget` stays on https, and Claude Code's socket goes in the user's runtime
+  folder where there is one.
+
 ## [0.9.0] - 2026-12-21
 
 ### Added

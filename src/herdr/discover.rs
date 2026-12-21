@@ -224,7 +224,7 @@ pub(super) fn no_repository(dir: &Path) -> String {
 pub(crate) fn open_command(f: &Found, args: &[String]) -> String {
     let args: String = args.iter().map(|a| format!(" {}", shell_word(a))).collect();
     let target = match &f.agent {
-        Some(name) => format!("--agent {name}"),
+        Some(name) => format!("--agent {}", shell_word(name)),
         None => format!("-C {}", shell_word(&tilde(&f.root))),
     };
     format!("{} open-pane{args} {target}", self_command())
@@ -485,6 +485,11 @@ mod tests {
         assert!(
             open_command(&tools, &args).ends_with(" open-pane --branch -C '/nonexistent/my tools'")
         );
+        let odd = Found {
+            agent: Some("my agent".into()),
+            ..Found::at(PathBuf::from("/nonexistent/shop"))
+        };
+        assert!(open_command(&odd, &args).ends_with(" --agent 'my agent'"));
         assert!(
             no_repository(Path::new("/nonexistent"))
                 .starts_with("/nonexistent is not in a git repository, and none was found")

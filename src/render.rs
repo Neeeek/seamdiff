@@ -7,7 +7,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::app::{App, Fetch, FileView, Focus, NO_BLOCK, Overlay, digits};
-use crate::git::{ChangedFile, FileStatus};
+use crate::git::{ChangedFile, FileStatus, Source};
 use crate::highlight::HlSpan;
 use crate::model::{BlockKind, Side, Span};
 use crate::theme::*;
@@ -704,9 +704,8 @@ fn draw_headers(app: &App, buf: &mut Buffer) {
     }
     let Some(f) = app.file() else { return };
     if f.status == FileStatus::Unchanged {
-        return draw_plain_header(app, buf, f);
-    }
-    if let Some(side) = app.single() {
+        draw_plain_header(app, buf, f);
+    } else if let Some(side) = app.single() {
         draw_single_header(app, buf, f, side);
     } else {
         draw_pair_header(app, buf, f, left, right);
@@ -756,6 +755,12 @@ fn draw_pair_header(app: &App, buf: &mut Buffer, f: &ChangedFile, left: Rect, ri
         }
         x += 1;
         let max = r.right().saturating_sub(1);
+        // A long path (`--files`) is cut at the left, to keep the name.
+        let label = if matches!(app.spec.left, Source::File(_)) {
+            truncate_left(&label, max.saturating_sub(x) as usize)
+        } else {
+            label
+        };
         x = text(
             buf,
             x,

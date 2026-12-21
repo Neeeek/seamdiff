@@ -219,7 +219,15 @@ impl Repo {
             .output()
             .context("failed to run git")?;
         if !out.status.success() {
-            bail!("not a git repository: {}", cwd.display());
+            // git's reason, unless it is the plain one (dubious ownership,
+            // a bare repository, inside .git).
+            let err = String::from_utf8_lossy(&out.stderr);
+            let first = err.lines().next().unwrap_or_default();
+            let why = first.strip_prefix("fatal: ").unwrap_or(first).trim();
+            if why.is_empty() || why.starts_with("not a git repository") {
+                bail!("not a git repository: {}", cwd.display());
+            }
+            bail!("{}: {why}", cwd.display());
         }
         // Only the newline: a folder's name may end in a blank.
         let mut root = out.stdout;
@@ -275,6 +283,17 @@ impl Repo {
         Some(copy)
     }
 
+    /// The best common ancestor of `a` and `b`; git says nothing when
+    /// there is none, so the error says it.
+    fn merge_base(&self, a: &str, b: &str) -> Result<String> {
+        let (ok, out, err) = self.run(&["merge-base", a, b])?;
+        match (ok, err.is_empty()) {
+            (true, _) => Ok(String::from_utf8_lossy(&out).trim().to_string()),
+            (false, true) => bail!("{b} has no commit in common with {a}"),
+            (false, false) => bail!("git merge-base {a} {b}: {err}"),
+        }
+    }
+
     fn resolve(&self, rev: &str) -> Option<String> {
         let tree = format!("{rev}^{{tree}}");
         let (ok, _, _) = self.run(&["rev-parse", "--verify", "-q", &tree]).ok()?;
@@ -317,7 +336,10 @@ impl Repo {
     /// points to, else main or master, origin's copy before the local one
     /// (which is often behind).
     fn default_branch(&self) -> Option<String> {
-        self.origin_head().or_else(|| {
+        // origin's HEAD may name a branch that is gone (renamed on the
+        // remote, then pruned): then the list below.
+        let head = self.origin_head().filter(|h| self.resolve(h).is_some());
+        head.or_else(|| {
             ["origin/main", "origin/master", "main", "master"]
                 .into_iter()
                 .find(|b| self.resolve(b).is_some())
@@ -334,9 +356,7 @@ impl Repo {
         let tip = self
             .resolve(&base_ref)
             .ok_or_else(|| anyhow!("unknown revision: {base_ref}"))?;
-        let base = self
-            .git(&["merge-base", &base_ref, "HEAD"])
-            .map(|s| s.trim().to_string())?;
+        let base = self.merge_base(&base_ref, "HEAD")?;
         let tip_short = (tip != base).then(|| self.short(&tip));
         Ok(Spec {
             left: Source::Rev {
@@ -441,10 +461,13 @@ impl Repo {
             .env("SSH_ASKPASS_REQUIRE", "never")
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
-        // SAFETY: setsid is async-signal-safe and touches no memory.
+        // An alarm of its own as well, which outlives exec: if the review
+        // ends first, nobody is left to stop a fetch that hangs.
+        // SAFETY: setsid and alarm are async-signal-safe and touch no memory.
         unsafe {
             cmd.pre_exec(|| {
                 libc::setsid();
+                libc::alarm(FETCH_TIMEOUT.as_secs() as libc::c_uint + 5);
                 Ok(())
             });
         }
@@ -555,8 +578,10 @@ impl Repo {
             .resolve(&b)
             .ok_or_else(|| anyhow!("unknown revision: {b}"))?;
         let (left_sha, left_name) = if merge_base {
-            let mb = self.git(&["merge-base", &a_sha, &b_sha])?;
-            (mb.trim().to_string(), format!("merge-base {a}"))
+            let mb = self
+                .merge_base(&a_sha, &b_sha)
+                .map_err(|_| anyhow!("{a} and {b} have no commit in common"))?;
+            (mb, format!("merge-base {a}"))
         } else {
             (a_sha, a)
         };
@@ -925,8 +950,9 @@ fn read_hit(r: &mut impl BufRead) -> Option<GrepHit> {
         .parse()
         .ok()?;
     let text = read_field(r, b'\n', GREP_LINE_MAX)?;
-    // A character cut in two is replaced, the rest kept.
-    let text = String::from_utf8_lossy(&text).into_owned();
+    // A character cut in two is replaced, the rest kept; the CR of a CRLF
+    // line goes, as in the file view.
+    let text = String::from_utf8_lossy(text.strip_suffix(b"\r").unwrap_or(&text)).into_owned();
     Some(GrepHit { path, line, text })
 }
 

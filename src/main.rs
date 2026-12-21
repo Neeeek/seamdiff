@@ -423,6 +423,7 @@ fn open(o: &Opts, cwd: &Path, tx: &Sender<Msg>) -> Result<App> {
         });
     }
     if o.fetch {
+        app.fetch_on_open = true;
         app.start_fetch();
     }
     Ok(app)
