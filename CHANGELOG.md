@@ -6,6 +6,29 @@ Notable changes to SeamDiff. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A reload works out HEAD, the base and named revisions again: after a
+  commit, the committed work no longer shows as uncommitted.
+- Files of many repeated lines (one value per line, a JSON array) no
+  longer freeze the viewer for seconds or minutes: the line comparison
+  comes from `gix-imara-diff`, where the slow step is fixed.
+- `config.env`: a `#` comment after a value, as in the README's example,
+  is no longer part of the value.
+- Opening a review no longer writes `.git/index` (`git diff` refreshes a
+  copy) and never runs the repository's hooks.
+- `--staged`: a file named like `0:x.txt` shows its own staged text, not
+  that of `x.txt`.
+- A file name that is not UTF-8 is listed, read and compared as itself,
+  its odd bytes shown as `\xE9`.
+- Variation selectors after ASCII, several in a row, and a few other
+  characters with no width are tagged like other hidden characters.
+- A path deleted in the index and back as an untracked file is one
+  changed file, not two; a reload could miscount it.
+- The tree appears when a reload finds more than one file; `r` with
+  `--files` reads the two files again; git never asks for a password over
+  the review.
+
 ### Added
 
 - After a fetch of the base (`--branch --fetch`, `F`, `Shift+F5`), a trial

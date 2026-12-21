@@ -176,7 +176,7 @@ impl Geometry {
         let body_h = h.saturating_sub(3);
         g.body_h = body_h;
         let tree_w = if show_tree && w >= 70 {
-            (w * 22 / 100).clamp(24, 48)
+            (u32::from(w) * 22 / 100).clamp(24, 48) as u16
         } else {
             0
         };
@@ -296,6 +296,11 @@ pub struct App {
     dragging_scrollbar: bool,
     /// A `--branch` review: its base can be fetched (`F`).
     pub branch: bool,
+    /// What the review was asked for, worked out again on a reload: HEAD
+    /// or a branch may have moved since. None for two files.
+    pub asked: Option<Asked>,
+    /// The tree was hidden because there was one file, not by `t`.
+    pub(super) tree_hidden_for_one: bool,
     pub fetch: Fetch,
     /// What the trial merge after the last fetch found.
     pub conflicts: Option<Conflicts>,
@@ -379,12 +384,15 @@ impl App {
             hl_jobs,
             dragging_scrollbar: false,
             branch: false,
+            asked: None,
+            tree_hidden_for_one: false,
             fetch: Fetch::Idle,
             conflicts: None,
             msgs,
         };
         if app.changed <= 1 {
             app.show_tree = false;
+            app.tree_hidden_for_one = true;
         }
         app
     }
@@ -562,8 +570,26 @@ impl App {
 
     pub fn reload(&mut self) -> Result<()> {
         let Some(repo) = &self.repo else {
+            // Two files: read them again.
+            let (master, top) = (self.master, self.top);
+            self.generation += 1;
+            self.views.clear();
+            self.current = None;
+            if let Some(&first) = self.changes.tree.order.first() {
+                self.open(first);
+                self.master = master;
+                self.top = top.clamp(0, self.max_top(master));
+            }
+            self.say("Reloaded the two files");
             return Ok(());
         };
+        // HEAD, the base or a named branch may have moved since.
+        let mut moved = false;
+        if let Some(a) = &self.asked {
+            let spec = repo.spec(&a.revs, a.staged, self.branch)?;
+            moved = spec.list_args != self.spec.list_args;
+            self.spec = spec;
+        }
         let files = repo.changes(&self.spec)?;
         let before: HashSet<String> = self.files[..self.changed]
             .iter()
@@ -614,7 +640,20 @@ impl App {
         if let Some(s) = &mut self.last_search {
             s.forget();
         }
-        let msg = reload_message(&before, &self.files[..self.changed]);
+        if self.tree_hidden_for_one && self.changed > 1 {
+            self.show_tree = true;
+            self.tree_hidden_for_one = false;
+            self.relayout();
+        }
+        let mut msg = reload_message(&before, &self.files[..self.changed]);
+        if moved {
+            let what = match &self.asked {
+                _ if self.branch => "the base moved",
+                Some(a) if a.revs.is_empty() => "HEAD moved",
+                _ => "the revisions moved",
+            };
+            msg = msg.replacen("Reloaded", &format!("Reloaded, {what}"), 1);
+        }
         self.say(msg);
         Ok(())
     }
@@ -1024,11 +1063,22 @@ impl App {
     }
 }
 
+/// What a review was asked for: the revisions as typed and `--staged`
+/// (`--branch` is `App::branch`).
+pub struct Asked {
+    pub revs: Vec<String>,
+    pub staged: bool,
+}
+
 /// What a reload says: how many files have changes, and how that set
 /// differs from the one before (the text within a file is not compared).
 fn reload_message(before: &HashSet<String>, now: &[ChangedFile]) -> String {
     let new = now.iter().filter(|f| !before.contains(&f.path)).count();
-    let gone = before.len() + new - now.len();
+    let now_paths: HashSet<&str> = now.iter().map(|f| f.path.as_str()).collect();
+    let gone = before
+        .iter()
+        .filter(|p| !now_paths.contains(p.as_str()))
+        .count();
     let files = crate::render::files(now.len());
     match (now.len(), new, gone) {
         (0, 0, 0) => "Reloaded: still no changes".to_string(),

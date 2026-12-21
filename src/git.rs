@@ -1,7 +1,9 @@
 //! Everything that talks to git: which files changed and their two versions.
 
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read};
+use std::os::unix::ffi::OsStringExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -10,6 +12,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::unicode::{decode_name, name_bytes};
 use anyhow::{Context, Result, anyhow, bail};
 
 pub const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
@@ -163,18 +166,42 @@ pub struct Repo {
     pub root: PathBuf,
 }
 
+/// A name for git or the disk: its own bytes (see `unicode::decode_name`).
+fn os_name(s: &str) -> OsString {
+    OsString::from_vec(name_bytes(s))
+}
+
+/// A file of ours that goes when it is dropped (with git's lock beside it).
+struct TempFile(PathBuf);
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+        let mut lock = self.0.clone().into_os_string();
+        lock.push(".lock");
+        let _ = fs::remove_file(lock);
+    }
+}
+
 /// A git command for the repository at `dir`.
 ///
 /// The repository is not trusted: its `.git/config` may come from an archive
 /// or from an agent. `core.fsmonitor` would run a command from it on every
 /// comparison with the working tree; it is only a speed-up, so it is off.
 /// (Clean filters stay: git-lfs depends on them, like `git status` does.)
+/// Its hooks never run.
 fn git_cmd(dir: &Path) -> Command {
     let mut c = Command::new("git");
     c.current_dir(dir)
         .args(["-c", "core.quotepath=off"])
         .args(["-c", "core.fsmonitor=false"])
+        .args(["-c", "core.hooksPath=/dev/null"])
         .env("GIT_OPTIONAL_LOCKS", "0")
+        // A partial clone may go to its remote for a file: git must not
+        // ask for a password over the review.
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "never")
+        .env("SSH_ASKPASS_REQUIRE", "never")
         .env("LC_ALL", "C")
         .stdin(Stdio::null());
     // Unit tests run git as the viewer does, not with the settings of
@@ -194,15 +221,19 @@ impl Repo {
         if !out.status.success() {
             bail!("not a git repository: {}", cwd.display());
         }
-        let root = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        // Only the newline: a folder's name may end in a blank.
+        let mut root = out.stdout;
+        if root.last() == Some(&b'\n') {
+            root.pop();
+        }
         Ok(Repo {
-            root: PathBuf::from(root),
+            root: PathBuf::from(OsString::from_vec(root)),
         })
     }
 
     fn run(&self, args: &[&str]) -> Result<(bool, Vec<u8>, String)> {
         let out = git_cmd(&self.root)
-            .args(args)
+            .args(args.iter().map(|a| os_name(a)))
             .output()
             .context("failed to run git")?;
         Ok((
@@ -217,7 +248,31 @@ impl Repo {
         if !ok {
             bail!("git {}: {}", args.join(" "), err);
         }
-        Ok(String::from_utf8_lossy(&out).into_owned())
+        Ok(decode_name(&out))
+    }
+
+    /// A copy of the index, with the same time, so that git judges the
+    /// files' times against it as against the index itself.
+    fn index_copy(&self) -> Option<TempFile> {
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let (ok, out, _) = self.run(&["rev-parse", "--git-path", "index"]).ok()?;
+        if !ok {
+            return None;
+        }
+        let index = self.root.join(String::from_utf8_lossy(&out).trim());
+        let modified = fs::metadata(&index).ok()?.modified().ok()?;
+        let n = N.fetch_add(1, Ordering::Relaxed);
+        let copy = TempFile(
+            std::env::temp_dir().join(format!("seamdiff-index-{}-{n}", std::process::id())),
+        );
+        fs::copy(&index, &copy.0).ok()?;
+        File::options()
+            .write(true)
+            .open(&copy.0)
+            .ok()?
+            .set_modified(modified)
+            .ok()?;
+        Some(copy)
     }
 
     fn resolve(&self, rev: &str) -> Option<String> {
@@ -359,10 +414,7 @@ impl Repo {
         if tree.is_empty() || !tree.iter().all(u8::is_ascii_hexdigit) {
             return None;
         }
-        let mut files: Vec<String> = parts
-            .filter(|p| !p.is_empty())
-            .map(|p| String::from_utf8_lossy(p).into_owned())
-            .collect();
+        let mut files: Vec<String> = parts.filter(|p| !p.is_empty()).map(decode_name).collect();
         files.sort();
         files.dedup();
         Some(files)
@@ -520,7 +572,29 @@ impl Repo {
         let mut args = vec!["diff", "--name-status", "-z", "-M", "--no-ext-diff"];
         args.extend(spec.list_args.iter().map(String::as_str));
         args.push("--");
-        let out = self.git(&args)?;
+        // Against the working tree, `git diff` refreshes the index and
+        // writes it back: here it does that to a copy, so the repository's
+        // own index is never written (an agent's `git add` would find it
+        // locked).
+        let copy = match spec.right {
+            Source::Worktree => self.index_copy(),
+            _ => None,
+        };
+        let out = match &copy {
+            Some(c) => {
+                let mut cmd = git_cmd(&self.root);
+                cmd.args(["-c", "core.splitIndex=false"])
+                    .args(args.iter().map(|a| os_name(a)))
+                    .env("GIT_INDEX_FILE", &c.0);
+                let out = cmd.output().context("failed to run git")?;
+                if !out.status.success() {
+                    let err = String::from_utf8_lossy(&out.stderr);
+                    bail!("git {}: {}", args.join(" "), err.trim());
+                }
+                decode_name(&out.stdout)
+            }
+            None => self.git(&args)?,
+        };
         let mut parts = out.split('\0');
         let mut files = Vec::new();
         while let Some(st) = parts.next() {
@@ -554,6 +628,15 @@ impl Repo {
                 .map(|p| p.strip_suffix('/').unwrap_or(p))
                 .filter(|p| !p.is_empty())
             {
+                // Deleted in the index and back in the working tree: one
+                // file with both sides, changed, not two.
+                if let Some(f) = files
+                    .iter_mut()
+                    .find(|f| f.path == p && f.status == FileStatus::Deleted)
+                {
+                    f.status = FileStatus::Modified;
+                    continue;
+                }
                 files.push(ChangedFile {
                     path: p.to_string(),
                     old_path: p.to_string(),
@@ -713,12 +796,14 @@ impl Repo {
 
     pub fn read(&self, src: &Source, path: &str) -> Content {
         match src {
-            Source::Worktree => read_file(&self.root.join(path)),
+            Source::Worktree => read_file(&self.root.join(os_name(path))),
             Source::File(p) => read_file(p),
             Source::Index | Source::Rev { .. } => {
                 let spec = match src {
                     Source::Rev { rev, .. } => format!("{rev}:{path}"),
-                    _ => format!(":{path}"),
+                    // Stage 0 by name: `:0:x` alone would be read as
+                    // stage 0 of `x`.
+                    _ => format!(":0:{path}"),
                 };
                 // Ask for the size first, so a huge blob is never loaded.
                 if let Ok((true, out, _)) = self.run(&["cat-file", "-s", &spec])
@@ -834,7 +919,7 @@ pub fn split_lines(s: &str) -> Vec<String> {
 
 /// One line of `git grep -n -z`: `path\0line\0text\n`; a long text is cut.
 fn read_hit(r: &mut impl BufRead) -> Option<GrepHit> {
-    let path = String::from_utf8_lossy(&read_field(r, 0, usize::MAX)?).into_owned();
+    let path = decode_name(&read_field(r, 0, usize::MAX)?);
     let line = String::from_utf8_lossy(&read_field(r, 0, 32)?)
         .trim()
         .parse()

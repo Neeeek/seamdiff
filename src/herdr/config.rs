@@ -54,13 +54,32 @@ fn config_dir() -> Option<PathBuf> {
 pub(super) fn config(key: &str) -> Option<String> {
     let dir = config_dir()?;
     let text = fs::read_to_string(dir.join("config.env")).ok()?;
+    config_value(&text, key)
+}
+
+/// The value of `key` in config.env text. As in a shell, `#` after a blank
+/// starts a comment, and quotes keep what they hold as it is.
+fn config_value(text: &str, key: &str) -> Option<String> {
     text.lines().find_map(|l| {
         let l = l.trim();
         if l.starts_with('#') {
             return None;
         }
         let (k, v) = l.split_once('=')?;
-        (k.trim() == key).then(|| v.trim().trim_matches('"').trim_matches('\'').to_string())
+        if k.trim() != key {
+            return None;
+        }
+        let v = v.trim_start();
+        if let Some(q) = v.chars().next().filter(|c| *c == '"' || *c == '\'')
+            && let Some(end) = v[1..].find(q)
+        {
+            return Some(v[1..1 + end].to_string());
+        }
+        let end = v
+            .char_indices()
+            .find(|&(i, c)| c == '#' && v[..i].ends_with(char::is_whitespace))
+            .map_or(v.len(), |(i, _)| i);
+        Some(v[..end].trim_end().to_string())
     })
 }
 
@@ -109,6 +128,31 @@ pub fn embed_args(args: Vec<String>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The example in the README, comments and all, reads as meant.
+    #[test]
+    fn config_comments_are_not_values() {
+        let readme = include_str!("../../README.md");
+        let start = readme.find("tab_position=next").unwrap();
+        let block = &readme[start..start + readme[start..].find("```").unwrap()];
+        let get = |k| config_value(block, k);
+        assert_eq!(get("tab_position").as_deref(), Some("next"));
+        assert_eq!(get("placement").as_deref(), Some("dock"));
+        assert_eq!(get("args").as_deref(), Some("-w"));
+        assert_eq!(get("fetch").as_deref(), Some("true"));
+        assert_eq!(get("scan_depth").as_deref(), Some("2"));
+        assert_eq!(
+            get("repos").as_deref(),
+            Some("~/work/shop/api:~/work/shop/web")
+        );
+        // A # inside a word, or in quotes, is part of the value.
+        let text = "a=one#two\nb=\"x # y\"  # note\nc='z'\n# d=1\nd = 2 #";
+        assert_eq!(config_value(text, "a").as_deref(), Some("one#two"));
+        assert_eq!(config_value(text, "b").as_deref(), Some("x # y"));
+        assert_eq!(config_value(text, "c").as_deref(), Some("z"));
+        assert_eq!(config_value(text, "d").as_deref(), Some("2"));
+        assert_eq!(config_value(text, "e"), None);
+    }
 
     #[test]
     fn fetch_goes_first() {

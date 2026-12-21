@@ -131,6 +131,9 @@ scan_depth=2       # how deep the repository list looks below a folder (0: not a
 repos=~/work/shop/api:~/work/shop/web  # or name the repositories yourself
 ```
 
+As in a shell, `#` after a blank starts a comment, and quotes keep a value
+with blanks or `#` as it is.
+
 ### Choosing a repository
 
 In a folder that is not in a git repository but holds several, the review opens
@@ -347,7 +350,7 @@ seamdiff -h               # all of it
 | `a`                        | tree of every file / of the changes (below) |
 | `o` `Ctrl+P`               | find a file by name (below)             |
 | `/`                        | search the text of every file (below)   |
-| `r` `F5`                   | reload the changes                      |
+| `r` `F5`                   | reload: HEAD and the base again too     |
 | `F` `Shift+F5`             | fetch main, check for conflicts, reload |
 | `b` `Backspace`            | back to the repository list it came from |
 | `?` `F1`                   | all keys (`j` `k` scroll the list)      |
@@ -406,9 +409,11 @@ came from somewhere else.
   show as `·`, so escape sequences (clipboard writes, title changes, cursor
   tricks) never reach it.
 - Characters that are invisible but change the code, such as bidi controls
-  (Trojan Source), zero-width spaces and joiners after ASCII, or a byte order
-  mark, show as amber name tags (`RLO`, `ZWSP`, …) in the code and as
-  `⟨ZWSP⟩` in paths, so `admin` and `admin` with a hidden space look different.
+  (Trojan Source), zero-width spaces, joiners and variation selectors after
+  ASCII (or several selectors in a row), or a byte order mark, show as amber
+  name tags (`RLO`, `ZWSP`, `VS`, …) in the code and as `⟨ZWSP⟩` in paths, so
+  `admin` and `admin` with a hidden space look different. A file name that is
+  not UTF-8 shows its odd bytes as `\xE9`, and is read as it is.
 - Files over 8 MB are not loaded (blob sizes are asked of git first), symlinks
   show the path they point to and are not followed, and only regular files are
   read from the working tree.
@@ -418,8 +423,9 @@ came from somewhere else.
   since git-lfs relies on them. A `.git/config` does not travel with
   `git clone`, but it does with an archive: do not open reviews of unpacked
   repositories you do not trust, any more than you would run `git status` there.
-- Nothing goes over the network and nothing is written to the repository,
-  except with `--fetch` (or `fetch=true`, or `F`): then git fetches the default
+- Nothing goes over the network and nothing is written to the repository
+  (where `git diff` would refresh the index, it refreshes a copy; the
+  repository's hooks never run), except with `--fetch` (or `fetch=true`, or `F`): then git fetches the default
   branch from origin into `refs/remotes/origin/<branch>`, and nothing else
   (no tags, no submodules, no `FETCH_HEAD`). After it, a trial merge
   (`git merge-tree`) adds the merged versions to the object store, where git

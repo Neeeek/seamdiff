@@ -14,7 +14,7 @@ exclude = ["/docs/", "/.github/", "/tests/"]
 
 [dependencies]
 anyhow = "1"
-imara-diff = "0.2"
+imara-diff = { package = "gix-imara-diff", version = "0.3.4" }
 libc = "0.2"
 ratatui = { version = "0.30", default-features = false, features = ["crossterm", "underline-color"] }
 serde_json = "1"

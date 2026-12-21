@@ -115,6 +115,7 @@ impl App {
         }
         self.mode = to;
         self.show_tree = true;
+        self.tree_hidden_for_one = false;
         self.relayout();
         if !self.tree_width_visible() {
             self.focus = Focus::Diff;

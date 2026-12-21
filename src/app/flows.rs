@@ -84,6 +84,10 @@ fn review_of(dir: &Path, revs: &[&str]) -> (App, Receiver<Msg>) {
     let (jobs, _) = channel();
     let (msgs, rx) = channel();
     let mut app = App::new(1, Some(repo), spec, files, false, jobs, msgs);
+    app.asked = Some(super::Asked {
+        revs,
+        staged: false,
+    });
     app.start(Rect::new(0, 0, 120, 30));
     (app, rx)
 }
@@ -490,4 +494,135 @@ fn f_needs_a_repository() {
     app.repo = None;
     app.start_fetch();
     assert_eq!(app.flash.as_deref(), Some("F needs a git repository"));
+}
+
+#[test]
+fn a_reload_after_a_commit() {
+    let dir = repo(&[("a.txt", "a\n"), ("b.txt", "b\n")]);
+    fs::write(dir.join("a.txt"), "changed\n").unwrap();
+    let (mut app, _rx) = review(&dir);
+    assert_eq!(app.changed, 1);
+    git(&dir, &["commit", "-qam", "Change a"]);
+    app.reload().unwrap();
+    assert_eq!(app.changed, 0);
+    assert_eq!(
+        app.flash.as_deref(),
+        Some("Reloaded, HEAD moved: no changes left")
+    );
+}
+
+#[test]
+fn deleted_and_back_is_one_file() {
+    let dir = repo(&[("a.txt", "a\n"), ("b.txt", "b\n")]);
+    git(&dir, &["rm", "-q", "--cached", "a.txt"]);
+    fs::write(dir.join("a.txt"), "new a\n").unwrap();
+    let (mut app, _rx) = review(&dir);
+    assert_eq!(app.changed, 1);
+    assert_eq!(app.files[0].status, crate::git::FileStatus::Modified);
+    app.reload().unwrap();
+    assert_eq!(
+        app.flash.as_deref(),
+        Some("Reloaded: the same 1 file with changes")
+    );
+}
+
+#[test]
+fn a_staged_name_like_a_stage() {
+    let dir = repo(&[("x.txt", "x\n")]);
+    fs::write(dir.join("0:x.txt"), "its own text\n").unwrap();
+    git(&dir, &["add", "0:x.txt"]);
+    let repo = Repo::discover(&dir).unwrap();
+    match repo.read(&Source::Index, "0:x.txt") {
+        crate::git::Content::Text(t) => assert_eq!(t, "its own text\n"),
+        _ => panic!("not read"),
+    }
+}
+
+#[test]
+fn the_tree_comes_with_more_files() {
+    let dir = repo(&[("a.txt", "a\n"), ("b.txt", "b\n")]);
+    fs::write(dir.join("a.txt"), "changed\n").unwrap();
+    let (mut app, _rx) = review(&dir);
+    assert!(!app.show_tree);
+    fs::write(dir.join("b.txt"), "changed\n").unwrap();
+    app.reload().unwrap();
+    assert!(app.show_tree);
+}
+
+/// Opening a review writes nothing to the repository: not the index that
+/// `git diff` would refresh, and so no hook runs either.
+#[test]
+fn a_review_leaves_the_index_alone() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = repo(&[("a.txt", "a\n"), ("b.txt", "b\n")]);
+    let hook = dir.join(".git/hooks/post-index-change");
+    fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    fs::write(
+        &hook,
+        "#!/bin/sh\ntouch \"$(dirname \"$0\")/../hook-ran\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    // The same text with another time: the index is out of date.
+    let old = std::time::SystemTime::now() - Duration::from_secs(3600);
+    fs::File::options()
+        .write(true)
+        .open(dir.join("a.txt"))
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    fs::write(dir.join("b.txt"), "changed\n").unwrap();
+    let index = fs::read(dir.join(".git/index")).unwrap();
+    let (mut app, _rx) = review(&dir);
+    app.reload().unwrap();
+    assert_eq!(app.changed, 1, "only b.txt has changes");
+    assert!(
+        fs::read(dir.join(".git/index")).unwrap() == index,
+        "the index was written"
+    );
+    assert!(!dir.join(".git/hook-ran").exists());
+}
+
+/// A file named in Latin-1, not UTF-8: listed, read and compared as itself.
+#[test]
+fn a_name_that_is_not_utf8() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let dir = repo(&[("a.txt", "a\n")]);
+    let name = OsStr::from_bytes(b"caf\xe9.txt");
+    let put = |text: &str, msg: &str| {
+        fs::write(dir.join("blob"), text).unwrap();
+        let out = Command::new("git")
+            .current_dir(&*dir)
+            .args(["hash-object", "-w", "blob"])
+            .output()
+            .unwrap();
+        let sha = String::from_utf8(out.stdout).unwrap();
+        let mut info = std::ffi::OsString::from(format!("100644,{},", sha.trim()));
+        info.push(name);
+        let ok = Command::new("git")
+            .current_dir(&*dir)
+            .args(["update-index", "--add", "--cacheinfo"])
+            .arg(info)
+            .status()
+            .unwrap();
+        assert!(ok.success());
+        git(&dir, &["commit", "-qm", msg]);
+    };
+    put("old line\n", "Add the file");
+    put("new line\n", "Change the file");
+    let (app, _rx) = review_of(&dir, &["HEAD~1", "HEAD"]);
+    assert_eq!(app.changed, 1);
+    let path = &app.files[0].path;
+    assert_eq!(crate::unicode::reveal(path), "caf\\xE9.txt");
+    let repo = Repo::discover(&dir).unwrap();
+    for (src, text) in [
+        (&app.spec.left, "old line\n"),
+        (&app.spec.right, "new line\n"),
+    ] {
+        match repo.read(src, path) {
+            crate::git::Content::Text(t) => assert_eq!(t, text),
+            _ => panic!("not read"),
+        }
+    }
 }
