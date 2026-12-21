@@ -6,6 +6,8 @@ Notable changes to SeamDiff. The format follows
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-21
+
 ### Fixed
 
 - A reload tries the merge with the fetched base again, so the conflict
@@ -286,7 +288,8 @@ First public release.
   characters, size limits, no `core.fsmonitor`, and a check that a reused pane
   still runs the viewer.
 
-[Unreleased]: https://github.com/Neeeek/seamdiff/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/Neeeek/seamdiff/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/Neeeek/seamdiff/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/Neeeek/seamdiff/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/Neeeek/seamdiff/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/Neeeek/seamdiff/compare/v0.7.0...v0.8.0
