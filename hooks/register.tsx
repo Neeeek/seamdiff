@@ -6,7 +6,7 @@ const HELP = `/seamdiff [folder] [options]
   (none)      HEAD ↔ working tree, untracked files too
   --staged    HEAD ↔ index
   --branch    merge base with origin/main ↔ working tree
-  --fetch     with --branch: fetch the default branch first
+  --fetch     fetch the default branch first, say what would conflict
   -w          ignore whitespace
 
 Outside a repository it opens a list to choose one from. In a review, ? shows

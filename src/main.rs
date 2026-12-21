@@ -416,6 +416,12 @@ fn open(o: &Opts, cwd: &Path, tx: &Sender<Msg>) -> Result<App> {
     highlight::spawn(jobs_rx, tx.clone(), move |d| Msg::Highlight(id, d));
     let mut app = App::new(id, repo, spec, files, o.ignore_ws, jobs_tx, tx.clone());
     app.branch = o.branch;
+    if o.files.is_none() {
+        app.asked = Some(app::Asked {
+            revs: o.revs.clone(),
+            staged: o.staged,
+        });
+    }
     if o.fetch {
         app.start_fetch();
     }

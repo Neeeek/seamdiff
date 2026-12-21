@@ -1,0 +1,28 @@
+---
+source: tests/snapshots.rs
+expression: "frame(&dir, &[\"--files\", \"old.js\", \"new.js\"], \"\", \"100x8\")"
+---
+  ↑  ↓  │  ← 1/1 file →  │ Difference 1 of 1    ~/selectors/old.js  ↔  ~/selectors/new.js   ?  help
+ ~/selectors/old.js  new.js                        ▎~/selectors/new.js
+ let admin = 1;                              1        1  let admin = 1;
+                                               ▇      2  let adminVS = 2;                          ▐
+                                                ▆     3  const s = 'xVSVS';                        ▐
+                                                 ▂    4  ok('❤️ ');                                 ▐
+                                                  ▁   5  note('FMT');                              ▐
+ new.js
+--- backgrounds
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+ccccccccccccccccccccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeed
+cccccccccccccccccccccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeffffeeeeeeeeeeeeeeeeeeeeeeeeeed
+ccccccccccccccccccccccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeed
+cccccccccccccccccccccccccccccccccccccccccccccccccceeeeeeeeeeeeefffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeed
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+--- legend
+a #2b2d30
+b #26282c
+c #1e1f22
+d #3d3f43
+e #263c2d
+f #e5a54b

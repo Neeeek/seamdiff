@@ -166,6 +166,20 @@ fn finder_hidden_characters() {
     insta::assert_snapshot!(frame(&dir, &[], "o n o t", "100x12"));
 }
 
+/// Variation selectors after ASCII, two in a row, and characters with no
+/// width at all are tagged; an emoji's own selector is not.
+#[test]
+fn hidden_selectors() {
+    let dir = root().join("selectors");
+    write(&dir, "old.js", "let admin = 1;\n");
+    write(
+        &dir,
+        "new.js",
+        "let admin = 1;\nlet admin\u{FE01} = 2;\nconst s = 'x\u{E0100}\u{E0101}';\nok('\u{2764}\u{FE0F}');\nnote('\u{1D173}');\n",
+    );
+    insta::assert_snapshot!(frame(&dir, &["--files", "old.js", "new.js"], "", "100x8"));
+}
+
 // The text search (`/`): "sum" is in src/cart.ts, src/coupon.ts (did not
 // change in the working tree) and src/discount.ts.
 shot!(search_open, [], "/");
