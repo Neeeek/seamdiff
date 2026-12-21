@@ -6,6 +6,19 @@ Notable changes to SeamDiff. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-21
+
+### Added
+
+- After a fetch of the base (`--branch --fetch`, `F`, `Shift+F5`), a trial
+  merge tells which files would conflict with it: a red label in the
+  toolbar, the files red with `!` in the tree, a label in the file's header
+  and why in the status bar. It needs git 2.38 or later and touches no
+  branch, index or file.
+- Plain reviews check too: `--fetch`, `fetch=true` and `F` work without
+  `--branch`, and the message after the fetch names the files that would
+  conflict. The README suggests `F10` for the branch review.
+
 ### Fixed
 
 - A reload works out HEAD, the base and named revisions again: after a
@@ -28,17 +41,6 @@ Notable changes to SeamDiff. The format follows
 - The tree appears when a reload finds more than one file; `r` with
   `--files` reads the two files again; git never asks for a password over
   the review.
-
-### Added
-
-- After a fetch of the base (`--branch --fetch`, `F`, `Shift+F5`), a trial
-  merge tells which files would conflict with it: a red label in the
-  toolbar, the files red with `!` in the tree, a label in the file's header
-  and why in the status bar. It needs git 2.38 or later and touches no
-  branch, index or file.
-- Plain reviews check too: `--fetch`, `fetch=true` and `F` work without
-  `--branch`, and the message after the fetch names the files that would
-  conflict. The README suggests `Shift+F9` for the branch review.
 
 ## [0.8.1] - 2026-12-20
 
@@ -258,7 +260,8 @@ First public release.
   characters, size limits, no `core.fsmonitor`, and a check that a reused pane
   still runs the viewer.
 
-[Unreleased]: https://github.com/Neeeek/seamdiff/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/Neeeek/seamdiff/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/Neeeek/seamdiff/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/Neeeek/seamdiff/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/Neeeek/seamdiff/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Neeeek/seamdiff/compare/v0.6.0...v0.7.0
