@@ -19,6 +19,14 @@ Notable changes to SeamDiff. The format follows
   so; origin's HEAD naming a branch that is gone falls back to
   `origin/main` and the rest; a repository git refuses gives git's reason.
 - `--files`: long paths in the headers keep the files' names.
+- A changed file whose lines are the same says what changed: the mode
+  (`644 → 755`), a file turned into a symbolic link or back, the line
+  endings (`LF → CRLF`) or the newline at the end, not "No differences".
+- A version git cannot give (a partial clone with its remote out of
+  reach, a damaged object) is said with git's reason, not shown as an
+  empty file; in `--staged` during a merge, an unmerged file says so.
+- Conflicts in a file the base renamed, and a folder in the way of a file,
+  are marked on the files you have, not only counted.
 - Small things: the agent's name is quoted in the command the repository
   list shows, lines found in CRLF files no longer end in `·`, the installer's
   `wget` stays on https, and Claude Code's socket goes in the user's runtime

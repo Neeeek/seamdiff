@@ -48,7 +48,19 @@ pub struct Grep {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Fetched {
     pub base: String,
-    pub conflicts: Option<Vec<String>>,
+    pub conflicts: Option<Trial>,
+}
+
+/// What a trial merge found.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Trial {
+    /// The paths in the merged tree that hold conflicts, sorted: what is
+    /// counted and named.
+    pub files: Vec<String>,
+    /// Every path of this side a conflict involves: the same, and also the
+    /// name a file has here when the base renamed it, or the folder in the
+    /// way of a file.
+    pub here: Vec<String>,
 }
 
 /// How long `--fetch` waits for the remote.
@@ -410,15 +422,9 @@ impl Repo {
     /// index or file; it only adds the merged versions to the object store,
     /// as a fetch adds what it brings. `None` where git cannot tell (an older
     /// git, no commit yet).
-    pub fn conflicts(&self, base: &str) -> Option<Vec<String>> {
+    pub fn conflicts(&self, base: &str) -> Option<Trial> {
         let out = git_cmd(&self.root)
-            .args([
-                "merge-tree",
-                "--write-tree",
-                "--name-only",
-                "--no-messages",
-                "-z",
-            ])
+            .args(["merge-tree", "--write-tree", "--name-only", "-z"])
             .args(["HEAD", base])
             .stderr(Stdio::null())
             .output()
@@ -434,10 +440,60 @@ impl Repo {
         if tree.is_empty() || !tree.iter().all(u8::is_ascii_hexdigit) {
             return None;
         }
-        let mut files: Vec<String> = parts.filter(|p| !p.is_empty()).map(decode_name).collect();
+        // The conflicted paths, up to an empty field; then the messages,
+        // each: a count, that many paths, its kind, its text.
+        let mut files: Vec<String> = parts
+            .by_ref()
+            .take_while(|p| !p.is_empty())
+            .map(decode_name)
+            .collect();
         files.sort();
         files.dedup();
-        Some(files)
+        let mut here = files.clone();
+        while let Some(n) = parts.next() {
+            let Ok(n) = String::from_utf8_lossy(n).parse::<usize>() else {
+                break;
+            };
+            let paths: Vec<String> = parts.by_ref().take(n).map(decode_name).collect();
+            let kind = parts.next().unwrap_or_default();
+            parts.next(); // the text
+            if kind.starts_with(b"CONFLICT") {
+                here.extend(paths);
+            }
+        }
+        // A file the base renamed: here it has its old name.
+        if !files.is_empty()
+            && let Ok(mb) = self.merge_base("HEAD", base)
+            && let Ok(out) = self.git(&[
+                "diff",
+                "--name-status",
+                "-z",
+                "-M",
+                "--no-ext-diff",
+                &mb,
+                base,
+                "--",
+            ])
+        {
+            let mut parts = out.split('\0');
+            while let Some(st) = parts.next() {
+                if st.starts_with('R') {
+                    let old = parts.next().unwrap_or_default();
+                    let new = parts.next().unwrap_or_default();
+                    if files.iter().any(|f| f == new) {
+                        here.push(old.to_string());
+                    }
+                } else if st.starts_with('C') {
+                    parts.next();
+                    parts.next();
+                } else if !st.is_empty() {
+                    parts.next();
+                }
+            }
+        }
+        here.sort();
+        here.dedup();
+        Some(Trial { files, here })
     }
 
     pub fn fetch_base(&self) -> std::result::Result<String, String> {
@@ -819,6 +875,29 @@ impl Repo {
         Err(git_error(&err).unwrap_or_else(|| format!("git grep failed ({status})")))
     }
 
+    /// The file's mode in `src` (`0o100644`, `0o100755`, `0o120000` for a
+    /// symbolic link), as git records it.
+    pub fn mode(&self, src: &Source, path: &str) -> Option<u32> {
+        let spec = format!(":(literal){path}");
+        let out = match src {
+            Source::Worktree => {
+                let m = fs::symlink_metadata(self.root.join(os_name(path))).ok()?;
+                use std::os::unix::fs::PermissionsExt;
+                return Some(if m.file_type().is_symlink() {
+                    0o120000
+                } else if m.permissions().mode() & 0o111 != 0 {
+                    0o100755
+                } else {
+                    0o100644
+                });
+            }
+            Source::Index => self.git(&["ls-files", "-s", "-z", "--", &spec]).ok()?,
+            Source::Rev { rev, .. } => self.git(&["ls-tree", "-z", rev, "--", &spec]).ok()?,
+            Source::File(_) => return None,
+        };
+        u32::from_str_radix(out.split_whitespace().next()?, 8).ok()
+    }
+
     pub fn read(&self, src: &Source, path: &str) -> Content {
         match src {
             Source::Worktree => read_file(&self.root.join(os_name(path))),
@@ -839,9 +918,9 @@ impl Repo {
                 }
                 match self.run(&["cat-file", "blob", &spec]) {
                     Ok((true, bytes, _)) => classify(bytes),
-                    Ok((false, _, _)) => match self.git(&["cat-file", "-t", &spec]) {
+                    Ok((false, _, err)) => match self.git(&["cat-file", "-t", &spec]) {
                         Ok(t) if t.trim() == "commit" => Content::Error("Submodule".into()),
-                        _ => Content::Missing,
+                        _ => unread(&err),
                     },
                     Err(e) => Content::Error(e.to_string()),
                 }
@@ -954,6 +1033,22 @@ fn read_hit(r: &mut impl BufRead) -> Option<GrepHit> {
     // line goes, as in the file view.
     let text = String::from_utf8_lossy(text.strip_suffix(b"\r").unwrap_or(&text)).into_owned();
     Some(GrepHit { path, line, text })
+}
+
+/// Why git could not give a version: there is none (the file is not in
+/// it), or it could not be read, which is said rather than shown as an
+/// empty file (a partial clone with its remote out of reach, a damaged
+/// object, an unmerged file).
+fn unread(err: &str) -> Content {
+    if err.contains("does not exist") || err.is_empty() {
+        return Content::Missing;
+    }
+    if err.contains("not at stage 0") {
+        return Content::Error("Unmerged: resolve the conflict and stage the file".into());
+    }
+    let first = err.lines().next().unwrap_or_default();
+    let why = first.strip_prefix("fatal: ").unwrap_or(first);
+    Content::Error(format!("Cannot read this version: {why}"))
 }
 
 /// Reads up to `end` and past it, keeping the first `keep` bytes: a line

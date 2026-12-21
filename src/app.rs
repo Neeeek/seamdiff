@@ -45,6 +45,32 @@ pub struct Conflicts {
     pub base: String,
     /// The files that would conflict; none where it merges cleanly.
     pub files: HashSet<String>,
+    /// The paths here those conflicts involve (see `git::Trial::here`).
+    pub here: HashSet<String>,
+}
+
+impl Conflicts {
+    fn of(base: String, t: git::Trial) -> Conflicts {
+        Conflicts {
+            base,
+            files: t.files.into_iter().collect(),
+            here: t.here.into_iter().collect(),
+        }
+    }
+
+    /// Whether `path`, or a folder it is in, is caught in a conflict.
+    fn involve(&self, path: &str) -> bool {
+        let mut p = path;
+        loop {
+            if self.here.contains(p) {
+                return true;
+            }
+            match p.rfind('/') {
+                Some(i) => p = &p[..i],
+                None => return false,
+            }
+        }
+    }
 }
 
 /// Fetching the base of a `--branch` review from origin.
@@ -75,6 +101,9 @@ pub struct FileView {
     ignore_ws: bool,
     /// An unchanged file, shown to be read: nothing to compare.
     pub plain: bool,
+    /// What differs besides the lines shown: the mode, the kind of file,
+    /// the line endings or the newline at the end.
+    pub differs: Option<String>,
 }
 
 impl FileView {
@@ -485,6 +514,10 @@ impl App {
             }
         };
         let plain_missing = f.status == FileStatus::Unchanged && matches!(rc, Content::Missing);
+        let text_differs = match (&lc, &rc) {
+            (Content::Text(a), Content::Text(b)) if a != b => endings_differ(a, b),
+            _ => None,
+        };
         let (left, left_note) = unpack(lc);
         let (right, mut right_note) = unpack(rc);
         if plain_missing {
@@ -509,8 +542,23 @@ impl App {
             hl_pending: 0,
             ignore_ws: self.ignore_ws,
             plain: f.status == FileStatus::Unchanged,
+            differs: None,
         };
         v.rebuild(self.ignore_ws);
+        // Changed, and yet the lines are the same: say what changed.
+        if !v.plain && (v.blocks.is_empty() || f.status == FileStatus::TypeChanged) {
+            v.differs = if v.blocks.is_empty() {
+                text_differs
+            } else {
+                None
+            }
+            .or_else(|| {
+                let repo = self.repo.as_ref()?;
+                let l = repo.mode(&self.spec.left, &f.old_path)?;
+                let r = repo.mode(&self.spec.right, &f.path)?;
+                modes_differ(l, r)
+            });
+        }
         for (side, lines, path) in [
             (Side::Left, &v.left, &f.old_path),
             (Side::Right, &v.right, &f.path),
@@ -598,10 +646,7 @@ impl App {
         // or a merge since may have changed the answer. Local and quick.
         if let Some(c) = &self.conflicts {
             let found = repo.conflicts(&format!("refs/remotes/{}", c.base));
-            self.conflicts = found.map(|files| Conflicts {
-                base: c.base.clone(),
-                files: files.into_iter().collect(),
-            });
+            self.conflicts = found.map(|t| Conflicts::of(c.base.clone(), t));
         }
         let before: HashSet<String> = self.files[..self.changed]
             .iter()
@@ -674,7 +719,7 @@ impl App {
     pub fn conflict_base(&self, path: &str) -> Option<&str> {
         self.conflicts
             .as_ref()
-            .filter(|c| c.files.contains(path))
+            .filter(|c| c.involve(path))
             .map(|c| c.base.as_str())
     }
 
@@ -761,10 +806,7 @@ impl App {
                 self.fetch = Fetch::Idle;
                 // After a failed fetch the last answer stays, as the base
                 // does.
-                self.conflicts = f.conflicts.map(|files| Conflicts {
-                    base: f.base.clone(),
-                    files: files.into_iter().collect(),
-                });
+                self.conflicts = f.conflicts.map(|t| Conflicts::of(f.base.clone(), t));
                 Some(f.base)
             }
             Err(e) => {
@@ -1075,6 +1117,42 @@ impl App {
     }
 }
 
+/// What differs between two texts whose lines are the same: the line
+/// endings, or the newline at the end.
+fn endings_differ(a: &str, b: &str) -> Option<String> {
+    let kind = |s: &str| match (s.contains("\r\n"), s.replace("\r\n", "").contains('\n')) {
+        (true, true) => "mixed",
+        (true, false) => "CRLF",
+        _ => "LF",
+    };
+    let lf = |s: &str| s.replace("\r\n", "\n");
+    let (la, lb) = (lf(a), lf(b));
+    if la == lb {
+        return Some(format!("Only the line endings: {} → {}", kind(a), kind(b)));
+    }
+    if la.trim_end_matches('\n') == lb.trim_end_matches('\n') {
+        return Some(if lb.ends_with('\n') {
+            "Only a newline added at the end".to_string()
+        } else {
+            "Only the newline at the end removed".to_string()
+        });
+    }
+    None
+}
+
+/// What a change of mode means, if there is one.
+fn modes_differ(l: u32, r: u32) -> Option<String> {
+    const LINK: u32 = 0o120000;
+    match (l == LINK, r == LINK) {
+        _ if l == r => None,
+        (false, true) => Some("Now a symbolic link: the right side is where it points".into()),
+        (true, false) => {
+            Some("No longer a symbolic link: the left side is where it pointed".into())
+        }
+        _ => Some(format!("Only the mode: {:o} → {:o}", l & 0o777, r & 0o777)),
+    }
+}
+
 /// What a review was asked for: the revisions as typed and `--staged`
 /// (`--branch` is `App::branch`).
 pub struct Asked {
@@ -1198,6 +1276,7 @@ mod tests {
                 hl_pending: 0,
                 ignore_ws: false,
                 plain: false,
+                differs: None,
             };
             v.rebuild(false);
             app.views.insert(0, v);
