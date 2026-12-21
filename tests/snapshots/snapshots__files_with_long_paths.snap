@@ -1,0 +1,24 @@
+---
+source: tests/snapshots.rs
+expression: "frame(&dir, &[\"--files\", old.to_str().unwrap(), new.to_str().unwrap()], \"\",\n\"100x6\")"
+---
+  ↑  ↓  │  ← 1/1 file →  │ Difference 1 of 1
+ …er/long/folder/name/for/the/test/old/cart.ts     ▎…ther/long/folder/name/for/the/test/new/cart.ts
+ one                                         1        1  two                                       ▐
+                                                                                                   ▐
+                                                                                                   ▐
+ cart.ts
+--- backgrounds
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+cdddcccccccccccccccccccccccccccccccccccccccccccccccccccccdddccccccccccccccccccccccccccccccccccccccce
+fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe
+fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+--- legend
+a #2b2d30
+b #26282c
+c #273a52
+d #3a5679
+e #3d3f43
+f #1e1f22

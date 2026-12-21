@@ -43,7 +43,12 @@ fetch() { # url file
     if command -v curl >/dev/null 2>&1; then
         curl --proto "$protocols" --tlsv1.2 -fsSL --retry 3 -o "$2" "$1"
     elif command -v wget >/dev/null 2>&1; then
-        wget -q -O "$2" "$1"
+        # BusyBox wget has no --https-only; GNU wget keeps redirects on https.
+        if wget --help 2>&1 | grep -q -- --https-only; then
+            wget -q --https-only -O "$2" "$1"
+        else
+            wget -q -O "$2" "$1"
+        fi
     else
         say "neither curl nor wget is installed"
         return 1

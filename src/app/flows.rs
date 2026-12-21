@@ -626,3 +626,90 @@ fn a_name_that_is_not_utf8() {
         }
     }
 }
+
+/// After the conflict is resolved by a merge, a reload tries the merge
+/// again and the labels go, with no fetch.
+#[test]
+fn a_reload_sees_the_conflict_resolved() {
+    let dir = repo(&[("a.txt", "one\ntwo\n"), ("b.txt", "b\n")]);
+    git(&dir, &["switch", "-q", "-c", "feat"]);
+    fs::write(dir.join("a.txt"), "one\nmine\n").unwrap();
+    git(&dir, &["commit", "-q", "-am", "Mine"]);
+    git(&dir, &["switch", "-q", "main"]);
+    fs::write(dir.join("a.txt"), "one\ntheirs\n").unwrap();
+    git(&dir, &["commit", "-q", "-am", "Theirs"]);
+    // main stands for origin's copy of the base.
+    git(&dir, &["update-ref", "refs/remotes/origin/main", "main"]);
+    git(&dir, &["switch", "-q", "feat"]);
+    fs::write(dir.join("b.txt"), "b changed\n").unwrap();
+    let (mut app, _rx) = review(&dir);
+    app.conflicts = Some(super::Conflicts {
+        base: "origin/main".into(),
+        files: ["a.txt".to_string()].into(),
+    });
+    app.reload().unwrap();
+    assert!(app.conflict_base("a.txt").is_some(), "still conflicts");
+    // Resolve: take main's line and merge.
+    let _ = Command::new("git")
+        .current_dir(&*dir)
+        .args(["merge", "-q", "origin/main"])
+        .output();
+    fs::write(dir.join("a.txt"), "one\ntheirs\n").unwrap();
+    git(&dir, &["commit", "-q", "-am", "Merge main"]);
+    app.reload().unwrap();
+    assert!(app.conflict_base("a.txt").is_none());
+    assert!(app.conflicts.as_ref().is_some_and(|c| c.files.is_empty()));
+}
+
+/// Called again by Claude Code: F5 marked "again" fetches when the review
+/// was opened with a fetch, and only reloads when it was not.
+#[test]
+fn called_again_fetches_as_it_opened() {
+    let dir = repo(&[("a.txt", "a\n")]);
+    let (mut app, _rx) = review(&dir);
+    let again = KeyEvent::new(KeyCode::F(5), KeyModifiers::HYPER);
+    app.handle(Event::Key(again));
+    assert_eq!(app.fetch, super::Fetch::Idle);
+    app.fetch_on_open = true;
+    app.handle(Event::Key(again));
+    assert_ne!(app.fetch, super::Fetch::Idle);
+}
+
+#[test]
+fn messages_say_what_is_wrong() {
+    let dir = repo(&[("a.txt", "a\n")]);
+    // origin/HEAD names a branch that is gone: main is used instead.
+    git(
+        &dir,
+        &[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/old",
+        ],
+    );
+    let repo = Repo::discover(&dir).unwrap();
+    let spec = repo.branch_spec().unwrap();
+    assert!(spec.left.label().contains("main"), "{}", spec.left.label());
+    // A branch with no commit in common with the base.
+    git(&dir, &["switch", "-q", "--orphan", "alone"]);
+    fs::write(dir.join("b.txt"), "b\n").unwrap();
+    git(&dir, &["add", "b.txt"]);
+    git(&dir, &["commit", "-qm", "Alone"]);
+    let err = repo.branch_spec().unwrap_err().to_string();
+    assert_eq!(err, "HEAD has no commit in common with main");
+    // Inside .git: git's own reason.
+    let Err(err) = Repo::discover(&dir.join(".git")) else {
+        panic!("opened inside .git");
+    };
+    let err = err.to_string();
+    assert!(err.contains("work tree"), "{err}");
+}
+
+#[test]
+fn grep_lines_lose_their_cr() {
+    let dir = repo(&[("a.txt", "first line\r\nsecond line\r\n")]);
+    let repo = Repo::discover(&dir).unwrap();
+    let run = AtomicBool::new(false);
+    let found = repo.grep(&Source::Worktree, true, "second", &run).unwrap();
+    assert_eq!(found.hits[0].text, "second line");
+}

@@ -304,6 +304,8 @@ pub struct App {
     pub fetch: Fetch,
     /// What the trial merge after the last fetch found.
     pub conflicts: Option<Conflicts>,
+    /// Opened with `--fetch`: called again, it fetches again.
+    pub fetch_on_open: bool,
     msgs: Sender<Msg>,
 }
 
@@ -388,6 +390,7 @@ impl App {
             tree_hidden_for_one: false,
             fetch: Fetch::Idle,
             conflicts: None,
+            fetch_on_open: false,
             msgs,
         };
         if app.changed <= 1 {
@@ -591,6 +594,15 @@ impl App {
             self.spec = spec;
         }
         let files = repo.changes(&self.spec)?;
+        // The trial merge again, against the base already fetched: a commit
+        // or a merge since may have changed the answer. Local and quick.
+        if let Some(c) = &self.conflicts {
+            let found = repo.conflicts(&format!("refs/remotes/{}", c.base));
+            self.conflicts = found.map(|files| Conflicts {
+                base: c.base.clone(),
+                files: files.into_iter().collect(),
+            });
+        }
         let before: HashSet<String> = self.files[..self.changed]
             .iter()
             .map(|f| f.path.clone())

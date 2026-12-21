@@ -99,11 +99,13 @@ impl App {
         let shift = k.modifiers.contains(KeyModifiers::SHIFT);
 
         // F5 reloads (with Shift, fetches first, like F), whatever is open:
-        // herdr and Claude Code send it when the review is called again.
+        // herdr and Claude Code send it when the review is called again
+        // (Claude Code marks that, and it fetches if the review did).
         if k.code == KeyCode::F(5) {
             self.close_overlay();
             self.swallow_backspace = None;
-            if shift {
+            let again = k.modifiers.contains(KeyModifiers::HYPER);
+            if shift || again && self.fetch_on_open {
                 return self.reload_and_fetch();
             }
             if let Err(e) = self.reload() {

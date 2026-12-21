@@ -322,6 +322,15 @@ fn conflicts_in_a_plain_review() {
     insta::assert_snapshot!(frame(&dir, &["--fetch"], "", "140x10"));
 }
 
+/// The file that would conflict, opened from the tree of every file: not
+/// changed here, and still labelled in its header.
+#[test]
+fn conflicts_on_an_unchanged_file() {
+    let dir = conflicts_repo("conflicts-unchanged");
+    fs::write(dir.join("b.txt"), "b changed again\n").unwrap();
+    insta::assert_snapshot!(frame(&dir, &["--fetch"], "a k", "140x10"));
+}
+
 /// F fetches in a plain review as well.
 #[test]
 fn f_fetches_in_a_plain_review() {
@@ -413,6 +422,22 @@ fn files_frame(keys: &str) -> String {
         keys,
         "160x40",
     )
+}
+
+/// Two files deep in folders: the headers keep their names.
+#[test]
+fn files_with_long_paths() {
+    let dir = root().join("pair-deep/a/rather/long/folder/name/for/the/test");
+    write(&dir, "old/cart.ts", "one\n");
+    write(&dir, "new/cart.ts", "two\n");
+    let old = dir.join("old/cart.ts");
+    let new = dir.join("new/cart.ts");
+    insta::assert_snapshot!(frame(
+        &dir,
+        &["--files", old.to_str().unwrap(), new.to_str().unwrap()],
+        "",
+        "100x6"
+    ));
 }
 
 #[test]

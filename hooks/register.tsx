@@ -200,8 +200,9 @@ export const register: Register = on => {
     const cwd = await $.session.root()
     const call = JSON.stringify([cwd, args])
     if (review?.call === call) {
-      // F5 reloads even while the finder takes what is typed.
-      void send($, review, [{ type: 'key', key: 'f5' }])
+      // F5 reloads even while the finder takes what is typed; "again"
+      // fetches too when the review was opened with a fetch.
+      void send($, review, [{ type: 'key', key: 'f5', again: true }])
     } else {
       const problem = await install($)
       if (problem) return { text: problem }

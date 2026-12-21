@@ -48,7 +48,13 @@ impl Screen {
     pub fn start(size: (u16, u16), tx: Sender<Msg>) -> Result<Screen> {
         // A folder only this user can enter: whoever reaches the socket can
         // press keys here.
-        let dir = env::temp_dir().join(format!("seamdiff-{}", std::process::id()));
+        // The user's own runtime folder where there is one (Linux: /tmp is
+        // shared, and a name taken first by another user would stop this).
+        let base = env::var_os("XDG_RUNTIME_DIR")
+            .map(PathBuf::from)
+            .filter(|d| d.is_dir())
+            .unwrap_or_else(env::temp_dir);
+        let dir = base.join(format!("seamdiff-{}", std::process::id()));
         remove_stale(&dir);
         fs::DirBuilder::new()
             .mode(0o700)
@@ -204,6 +210,9 @@ fn event(v: &Value) -> Option<Event> {
         ("ctrl", KeyModifiers::CONTROL),
         ("shift", KeyModifiers::SHIFT),
         ("meta", KeyModifiers::ALT),
+        // Not a key held: the review was called again (`/seamdiff`), and
+        // reloads as it was opened, fetching if it fetched then.
+        ("again", KeyModifiers::HYPER),
     ] {
         if held(name) {
             mods |= m;
@@ -444,6 +453,10 @@ mod tests {
         assert_eq!(
             key(json!({"type": "key", "key": "n", "shift": true})),
             Some((KeyCode::Char('N'), KeyModifiers::SHIFT))
+        );
+        assert_eq!(
+            key(json!({"type": "key", "key": "f5", "again": true})),
+            Some((KeyCode::F(5), KeyModifiers::HYPER))
         );
         assert_eq!(
             key(json!({"type": "key", "key": "f7"})),
