@@ -190,6 +190,7 @@ impl App {
                 return;
             }
             KeyCode::Char('a') if !ctrl => return self.toggle_project(),
+            KeyCode::Char('v') if !ctrl => return self.toggle_viewed(),
             KeyCode::Char('o') if !ctrl => return self.open_finder(),
             KeyCode::Char('p') if ctrl => return self.open_finder(),
             KeyCode::Char('/') if !ctrl => return self.open_search(),

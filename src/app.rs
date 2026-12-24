@@ -7,11 +7,12 @@ mod input;
 mod project;
 mod resume;
 mod search;
+mod viewed;
 
 use project::Project;
 pub use project::TreeMode;
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
@@ -366,6 +367,10 @@ pub struct App {
     memory_dir: Option<PathBuf>,
     memory: Option<Memory>,
     saved: Option<Place>,
+    /// Files marked as viewed, with the versions they were marked at, and
+    /// those of them that are still the same.
+    marks: BTreeMap<String, String>,
+    viewed: HashSet<String>,
     msgs: Sender<Msg>,
 }
 
@@ -395,6 +400,20 @@ fn human_size(n: u64) -> String {
         format!("{:.1} KB", n / 1024.0)
     } else {
         format!("{n} B")
+    }
+}
+
+/// The lines of a version, or the note shown instead of them.
+fn unpack(c: Content) -> (Vec<String>, Option<String>) {
+    match c {
+        Content::Text(t) => (git::split_lines(&t), None),
+        Content::Missing => (Vec::new(), None),
+        Content::Binary(n) => (Vec::new(), Some(format!("Binary file, {}", human_size(n)))),
+        Content::TooLarge(n) => (
+            Vec::new(),
+            Some(format!("File is too large ({})", human_size(n))),
+        ),
+        Content::Error(e) => (Vec::new(), Some(e)),
     }
 }
 
@@ -456,6 +475,8 @@ impl App {
             memory_dir: None,
             memory: None,
             saved: None,
+            marks: BTreeMap::new(),
+            viewed: HashSet::new(),
             msgs,
         };
         if app.changed <= 1 {
@@ -545,18 +566,6 @@ impl App {
             self.read(&self.spec.right, &f.path)
         } else {
             Content::Missing
-        };
-        let unpack = |c: Content| -> (Vec<String>, Option<String>) {
-            match c {
-                Content::Text(t) => (git::split_lines(&t), None),
-                Content::Missing => (Vec::new(), None),
-                Content::Binary(n) => (Vec::new(), Some(format!("Binary file, {}", human_size(n)))),
-                Content::TooLarge(n) => (
-                    Vec::new(),
-                    Some(format!("File is too large ({})", human_size(n))),
-                ),
-                Content::Error(e) => (Vec::new(), Some(e)),
-            }
         };
         let plain_missing = f.status == FileStatus::Unchanged && matches!(rc, Content::Missing);
         let text_differs = match (&lc, &rc) {
@@ -756,9 +765,18 @@ impl App {
             };
             msg = msg.replacen("Reloaded", &format!("Reloaded, {what}"), 1);
         }
-        self.say(msg);
         // Another branch may be checked out by now.
         self.find_memory();
+        let before = std::mem::take(&mut self.viewed);
+        self.check_viewed();
+        let changed = self.files[..self.changed]
+            .iter()
+            .filter(|f| before.contains(&f.path) && !self.is_viewed(&f.path))
+            .count();
+        if changed > 0 {
+            msg += &format!(". {}", resume::viewed_changed(changed));
+        }
+        self.say(msg);
         Ok(())
     }
 

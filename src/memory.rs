@@ -1,8 +1,9 @@
 //! What is remembered of a review from one time it is opened to the next:
-//! the place it was left at. Each review has a small file of its own in the
+//! the place it was left at and the files marked as viewed. Each review has a small file of its own in the
 //! person's state folder; nothing is written to the repository. Text of the
-//! files is not kept, only a hash of the line at the place.
+//! files is not kept, only hashes.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
@@ -105,17 +106,35 @@ impl Memory {
         self.review == review
     }
 
-    pub fn load(&self) -> Option<Place> {
+    fn read(&self) -> Option<Value> {
         let v: Value = serde_json::from_str(&fs::read_to_string(&self.file).ok()?).ok()?;
-        if v.get("review")?.as_str()? != self.review {
-            return None;
-        }
-        Place::from_json(v.get("place")?)
+        (v.get("review")?.as_str()? == self.review).then_some(v)
     }
 
-    /// Writes the place down. A review that cannot be remembered is no
-    /// reason to bother its reader, so errors are left alone.
+    pub fn load(&self) -> Option<Place> {
+        Place::from_json(self.read()?.get("place")?)
+    }
+
     pub fn save(&self, place: &Place) {
+        self.write("place", place.to_json());
+    }
+
+    /// The files marked as viewed, each with what tells its versions (see
+    /// `Repo::versions`).
+    pub fn marks(&self) -> BTreeMap<String, String> {
+        self.read()
+            .and_then(|v| serde_json::from_value(v.get("viewed")?.clone()).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save_marks(&self, marks: &BTreeMap<String, String>) {
+        self.write("viewed", json!(marks));
+    }
+
+    /// Writes one thing down, keeping the others. A review that cannot be
+    /// remembered is no reason to bother its reader, so errors are left
+    /// alone.
+    fn write(&self, what: &str, value: Value) {
         let Some(dir) = self.file.parent() else {
             return;
         };
@@ -130,7 +149,11 @@ impl Memory {
         let new = self
             .file
             .with_extension(format!("{}.tmp", std::process::id()));
-        let text = json!({ "review": self.review, "place": place.to_json() }).to_string();
+        let mut all = self
+            .read()
+            .unwrap_or_else(|| json!({ "review": self.review }));
+        all[what] = value;
+        let text = all.to_string();
         if fs::write(&new, text).is_err() || fs::rename(&new, &self.file).is_err() {
             let _ = fs::remove_file(&new);
         }
@@ -182,7 +205,14 @@ mod tests {
             ..place()
         };
         one.save(&two);
+        assert_eq!(one.load(), Some(two.clone()));
+        // The marks and the place do not overwrite each other.
+        assert!(one.marks().is_empty());
+        let marks = BTreeMap::from([("a.ts".to_string(), "1 2".to_string())]);
+        one.save_marks(&marks);
         assert_eq!(one.load(), Some(two));
+        one.save(&place());
+        assert_eq!((one.load(), one.marks()), (Some(place()), marks));
         assert_eq!(Memory::new(&dir, "two".into()).load(), None);
         // Another review whose name hashes alike, and a file cut short.
         let other = Memory {

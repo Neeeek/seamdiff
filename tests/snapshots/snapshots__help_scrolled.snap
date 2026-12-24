@@ -4,18 +4,18 @@ expression: "frame(shop(), & [], \"? G\", \"100x24\")"
 ---
   ↑  ↓  │  ← 1/7 files →  │ Contents differ               HEAD (d0b375e)  ↔  Working tree   ?  help
  Changes  ╭─ Keys ───────────────────────────────────────────────────────────────────────╮
- ▾ assets │   f  Tab                   switch between the tree and the diff              │
-     logo.│   w                        ignore whitespace on / off                        │
- ▾ docs   │   t                        show / hide the file tree                         │
-     deliv│   a                        tree of every file / of the changes               │
- ▾ src    │   ?  F1                    this list (j k to scroll it)                      │
-     cart.│ Finding                                                                      │
-     catal│   o  Ctrl+P                find a file by name                               │
-     disco│   /                        search the text of every file                     │ 9 B
-     legac│   Enter  ↑ ↓               open what is selected, move in the list           │
-     valid│   Ctrl+W  Ctrl+U           erase a word, the whole query                     │
-          │   Esc  Ctrl+G              close the window                                  │
+ ▾ assets │   w                        ignore whitespace on / off                        │
+     logo.│   t                        show / hide the file tree                         │
+ ▾ docs   │   a                        tree of every file / of the changes               │
+     deliv│   ?  F1                    this list (j k to scroll it)                      │
+ ▾ src    │ Finding                                                                      │
+     cart.│   o  Ctrl+P                find a file by name                               │
+     catal│   /                        search the text of every file                     │
+     disco│   Enter  ↑ ↓               open what is selected, move in the list           │ 9 B
+     legac│   Ctrl+W  Ctrl+U           erase a word, the whole query                     │
+     valid│   Esc  Ctrl+G              close the window                                  │
           │ Review                                                                       │
+          │   v                        branch review: file viewed, go to the next        │
           │   r  F5                    reload the changes                                │
           │   F  Shift+F5              fetch main, check for conflicts, reload           │
           │   b  Backspace             back to the repository list it came from          │

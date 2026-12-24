@@ -102,6 +102,8 @@ shot!(click_closes_help, [], "? click:80,20");
 shot!(staged, ["--staged"], "");
 shot!(staged_second_file, ["--staged"], "]");
 shot!(branch, ["--branch"], "");
+shot!(branch_viewed, ["--branch"], "v v");
+shot!(viewed_needs_a_branch, [], "v");
 shot!(range, ["main..feature/cart"], "");
 shot!(range_merge_base, ["main...feature/cart"], "");
 shot!(two_revisions, ["feature/cart", "main"], "");

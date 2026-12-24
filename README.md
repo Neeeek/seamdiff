@@ -356,6 +356,7 @@ seamdiff -h               # all of it
 | `a`                        | tree of every file / of the changes (below) |
 | `o` `Ctrl+P`               | find a file by name (below)             |
 | `/`                        | search the text of every file (below)   |
+| `v`                        | branch review: file viewed, go to the next (below) |
 | `r` `F5`                   | reload: HEAD and the base again too     |
 | `F` `Shift+F5`             | fetch main, check for conflicts, reload |
 | `b` `Backspace`            | back to the repository list it came from |
@@ -372,6 +373,14 @@ lines were added or removed meanwhile, the line is found by its text; if the
 file is no longer in the review, it starts from the first one. A focus given
 with `--focus` wins over the one remembered; `focus` in `config.env` is for
 reviews not opened before. Two files (`--files`) are not remembered.
+
+In a branch review (`--branch`), `v` marks the file on screen as viewed and
+goes to the next one that is not; on a marked file it takes the mark off. The
+tree shows `✓` at the marked files and counts them in its header. The marks are
+kept with the place, for the branch, and a file loses its mark once either of
+the versions compared changes: the review says how many did when it opens or
+reloads. A file written to after you opened it is not marked but reloaded, so a
+mark is always for what you saw.
 
 In the tree, `j` and `k` choose a file, which opens at once, `h` and `l` (or
 `Space`) close and open a folder, and `Enter` goes to the diff.
@@ -458,9 +467,9 @@ came from somewhere else.
   up after a minute. It does use the remote and the credentials setup from the
   repository's `.git/config`, so leave `fetch=true` off if you open reviews of
   repositories you do not trust.
-- Where you left a review is kept outside the repository, in
+- Where you left a review, and the files you marked as viewed, are kept outside the repository, in
   `~/.local/state/seamdiff` (or under `XDG_STATE_HOME`), for 90 days: paths,
-  line numbers and a hash of a line, not the text of your files.
+  line numbers and hashes, not the text of your files.
 - One exception, as with `git diff`: in a partial clone (`--filter`), git
   fetches the files you open that it does not have yet (the changed ones
   first), from the remote in `.git/config`. The text search (`/`) never does,

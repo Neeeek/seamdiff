@@ -323,6 +323,12 @@ fn draw_status(app: &App, buf: &mut Buffer) {
                 }
                 _ => f.path.clone(),
             });
+            let viewed = app.file().is_some_and(|f| app.is_viewed(&f.path));
+            let label = if viewed {
+                format!("✓ {label}")
+            } else {
+                label
+            };
             (label, Style::new().fg(PANEL_FG).bg(PANEL_BG))
         }
     };
@@ -411,6 +417,7 @@ const HELP: &[(&str, &str)] = &[
     ("Ctrl+W  Ctrl+U", "erase a word, the whole query"),
     ("Esc  Ctrl+G", "close the window"),
     ("", "Review"),
+    ("v", "branch review: file viewed, go to the next"),
     ("r  F5", "reload the changes"),
     ("F  Shift+F5", "fetch main, check for conflicts, reload"),
     ("b  Backspace", "back to the repository list it came from"),
@@ -563,6 +570,9 @@ fn draw_tree(app: &mut App, buf: &mut Buffer) {
     fill(buf, r, PANEL_BG);
     let title = match app.shown_project() {
         Some(p) => format!(" Project  {}", files(p.paths.len())),
+        None if app.viewed_count() > 0 => {
+            format!(" Changes  {}/{} viewed", app.viewed_count(), app.changed)
+        }
         None => format!(" Changes  {}", files(app.changed)),
     };
     text(
@@ -658,6 +668,15 @@ fn draw_tree(app: &mut App, buf: &mut Buffer) {
                 let mark_w = if conflict { 2 } else { 0 };
                 if conflict {
                     style = style.fg(LABEL_DELETED);
+                }
+                // Viewed: a tick where folders have their arrow, and the
+                // name steps back.
+                if app.is_viewed(path) {
+                    let tick = Style::new().fg(STATUS_ADDED).bg(bg);
+                    text(buf, x - 2, y, max.saturating_sub(x - 2), "✓", tick);
+                    if !conflict {
+                        style = style.fg(PANEL_DIM);
+                    }
                 }
                 let room = max.saturating_sub(x + mark_w) as usize;
                 let name = truncate_right(&node.name, room);

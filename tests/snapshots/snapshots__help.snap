@@ -18,15 +18,15 @@ expression: "frame(shop(), & [], \"?\", \"160x40\")"
   │ Scrolling                                                                     Ctrl+W  Ctrl+U           erase a word, the whole query                     │
   │   j k  ↑ ↓                 line                                               Esc  Ctrl+G              close the window                                  │
   │   Space  PgDn  PgUp        page                                             Review                                                                       │
-  │   d u  Ctrl+D  Ctrl+U      half a page                                        r  F5                    reload the changes                                │
-  │   g G  Home End            top / bottom                                       F  Shift+F5              fetch main, check for conflicts, reload           │
-  │   h l  ← →  0              sideways, back to column 0                         b  Backspace             back to the repository list it came from          │
-  │   s                        keyboard drives the other editor                   q  Esc                   close                                             │
-  │ File tree                                                                   Mouse                                                                        │
-  │   j k  ↑ ↓  g G            move                                               wheel                    scrolls the editor under the pointer              │
-  │   Enter  Space             open a file, open / close a folder                 Shift+wheel              scrolls sideways                                  │
-  │   h l  ← →                 close / open a folder                              click / drag             open a file, move the scrollbar                   │
-  │ View                                                                                                                                                     │
+  │   d u  Ctrl+D  Ctrl+U      half a page                                        v                        branch review: file viewed, go to the next        │
+  │   g G  Home End            top / bottom                                       r  F5                    reload the changes                                │
+  │   h l  ← →  0              sideways, back to column 0                         F  Shift+F5              fetch main, check for conflicts, reload           │
+  │   s                        keyboard drives the other editor                   b  Backspace             back to the repository list it came from          │
+  │ File tree                                                                     q  Esc                   close                                             │
+  │   j k  ↑ ↓  g G            move                                             Mouse                                                                        │
+  │   Enter  Space             open a file, open / close a folder                 wheel                    scrolls the editor under the pointer              │
+  │   h l  ← →                 close / open a folder                              Shift+wheel              scrolls sideways                                  │
+  │ View                                                                          click / drag             open a file, move the scrollbar                   │
   │   f  Tab                   switch between the tree and the diff                                                                                          │
   │   w                        ignore whitespace on / off                                                                                                    │
   │   t                        show / hide the file tree                                                                                                     │
