@@ -129,6 +129,7 @@ tab_position=next  # where the tab goes: next (default, after the current tab), 
 placement=dock     # tab (default), dock, overlay, zoomed or split
 args=-w            # e.g. always ignore whitespace
 tab_width=4        # columns a tab takes, 1 to 16 (default 2)
+focus=diff         # where the keys go at first: tree (default) or diff
 fetch=true         # fetch origin's default branch first, check for conflicts (below)
 scan_depth=2       # how deep the repository list looks below a folder (0: not at all)
 repos=~/work/shop/api:~/work/shop/web  # or name the repositories yourself
@@ -279,14 +280,14 @@ Then `/seamdiff` reviews the repository Claude was started in, or opens the
 /seamdiff --staged           HEAD ↔ index
 /seamdiff --branch           merge base with origin/main ↔ working tree
 /seamdiff ~/work/shop/api    another folder (in quotes if it has spaces)
-/seamdiff -h                 all of it: --fetch, -w and --tab-width work here too
+/seamdiff -h                 all of it: --fetch, -w, --tab-width and --focus too
 ```
 
 The first call after an install or an update downloads the release build and
 checks it as the herdr install does. `q` or `Esc` closes the review, and the
 same command opens it again where you left it, with the changes reloaded. It
 keeps one review at a time, until the session ends. With herdr installed,
-`args`, `tab_width`, `fetch`, `repos` and `scan_depth` in its
+`args`, `tab_width`, `focus`, `fetch`, `repos` and `scan_depth` in its
 [`config.env`](#in-herdr) count here too.
 
 To update, run `claude plugin update seamdiff@seamdiff` in a shell.
@@ -331,6 +332,7 @@ seamdiff HEAD~3 HEAD      # two revisions (also a..b, a...b)
 seamdiff --files a.txt b.txt
 seamdiff -w               # ignore whitespace
 seamdiff --tab-width 4    # columns a tab takes, 1 to 16 (default 2)
+seamdiff --focus diff     # keys go to the diff at first, not to the tree
 seamdiff -C ~/work/api    # the repository at a path
 seamdiff -h               # all of it
 ```
@@ -359,6 +361,9 @@ seamdiff -h               # all of it
 | `b` `Backspace`            | back to the repository list it came from |
 | `?` `F1`                   | all keys (`j` `k` scroll the list)      |
 | `q` `Esc`                  | close                                   |
+
+A review opens with the keys going to the tree (`focus=diff` in
+[`config.env`](#in-herdr) or `--focus diff` starts in the diff instead).
 
 In the tree, `j` and `k` choose a file, which opens at once, `h` and `l` (or
 `Space`) close and open a folder, and `Enter` goes to the diff.

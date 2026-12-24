@@ -131,8 +131,12 @@ struct Host {
 
 impl Host {
     fn start(dir: &Path, args: &[&str], size: &str) -> Host {
+        // Most keys here are for the diff.
+        let config = root().join("config");
+        write(&config, "config.env", "focus=diff\n");
         let mut child = clean(env!("CARGO_BIN_EXE_seamdiff"), &root())
             .current_dir(dir)
+            .env("HERDR_PLUGIN_CONFIG_DIR", &config)
             .arg("embed")
             .args(args)
             .args(["--size", size])

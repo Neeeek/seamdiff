@@ -18,7 +18,9 @@ use common::*;
 
 /// Runs the viewer and returns the frame it renders.
 fn frame(dir: &Path, args: &[&str], keys: &str, size: &str) -> String {
-    frame_with(dir, args, keys, size, &[])
+    // Most keys here are for the diff.
+    let args = [&["--focus", "diff"], args].concat();
+    frame_with(dir, &args, keys, size, &[])
 }
 
 fn frame_with(dir: &Path, args: &[&str], keys: &str, size: &str, env: &[(&str, &str)]) -> String {
@@ -544,4 +546,30 @@ fn tab_widths() {
     assert_eq!(columns(&["--tab-width", "1"], None), [1, 2, 2]);
     // Not a width: as if not set.
     assert_eq!(columns(&[], Some("wrong")), [2, 4, 2]);
+}
+
+/// The keys go to the tree at first, unless `focus` in config.env or, before
+/// it, `--focus` says otherwise.
+#[test]
+fn focus_at_first() {
+    let dir = root().join("focus-config");
+    write(&dir, "config.env", "focus=diff\n");
+    let dir = dir.display().to_string();
+    let config = [("HERDR_PLUGIN_CONFIG_DIR", dir.as_str())];
+    // The second file is on screen when `j` went to the tree.
+    let second = |args: &[&str], env: &[(&str, &str)]| {
+        let frame = frame_with(shop(), args, "j j", "160x40", env);
+        let first = frame_with(shop(), args, "", "160x40", env);
+        assert!(first.contains("1/7 files"), "{first}");
+        !frame.contains("1/7 files")
+    };
+    assert!(second(&[], &[]));
+    assert!(!second(&[], &config));
+    assert!(!second(&["--focus", "diff"], &[]));
+    assert!(second(&["--focus", "tree"], &config));
+}
+
+#[test]
+fn tree_focus_at_first() {
+    insta::assert_snapshot!(frame_with(shop(), &[], "", "160x40", &[]));
 }

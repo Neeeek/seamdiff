@@ -172,6 +172,24 @@ pub enum Focus {
     Diff,
 }
 
+impl Focus {
+    /// A focus as given in an option or a setting.
+    pub fn parse(s: &str) -> Option<Focus> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "tree" => Some(Focus::Tree),
+            "diff" => Some(Focus::Diff),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Focus::Tree => "tree",
+            Focus::Diff => "diff",
+        }
+    }
+}
+
 /// Screen areas from the last layout, for mouse hits and scroll limits.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Geometry {
@@ -298,6 +316,7 @@ pub struct App {
     pub mark: Option<Mark>,
     pub current: Option<usize>,
     views: HashMap<usize, FileView>,
+    /// What the keys go to while the tree shows; see `focused`.
     pub focus: Focus,
     /// The side whose scroll position is authoritative; the other follows.
     pub master: Side,
@@ -398,7 +417,7 @@ impl App {
             mark: None,
             current: None,
             views: HashMap::new(),
-            focus: Focus::Diff,
+            focus: Focus::Tree,
             master: Side::Right,
             top: 0,
             hscroll: 0,
@@ -478,6 +497,15 @@ impl App {
 
     pub fn tree_width_visible(&self) -> bool {
         self.geom.tree.width > 0
+    }
+
+    /// What the keys go to: the diff whenever there is no tree on screen.
+    pub fn focused(&self) -> Focus {
+        if self.tree_width_visible() {
+            self.focus
+        } else {
+            Focus::Diff
+        }
     }
 
     // ------------------------------------------------------------------

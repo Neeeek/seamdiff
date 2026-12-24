@@ -15,7 +15,7 @@ use ratatui::crossterm::event::{
 };
 use ratatui::layout::Rect;
 
-use super::{App, Msg, Overlay};
+use super::{App, Focus, Msg, Overlay};
 use crate::git::{GREP_MAX, Repo, Source};
 
 fn git(dir: &Path, args: &[&str]) {
@@ -95,6 +95,7 @@ fn review_of(dir: &Path, revs: &[&str]) -> (App, Receiver<Msg>) {
         revs,
         staged: false,
     });
+    app.focus = Focus::Diff;
     app.start(Rect::new(0, 0, 120, 30));
     (app, rx)
 }
@@ -806,4 +807,25 @@ fn a_conflict_in_a_file_the_base_renamed() {
     let t = repo.conflicts("main").unwrap();
     assert_eq!(t.files, ["new.txt"]);
     assert!(t.here.contains(&"old.txt".to_string()), "{:?}", t.here);
+}
+
+/// Without a tree on screen the keys go to the diff, whatever the focus; it
+/// is back on the tree once there is room again.
+#[test]
+fn no_tree_no_focus_on_it() {
+    let dir = repo(&[("a.txt", "a\n"), ("b.txt", "b\n")]);
+    fs::write(dir.join("a.txt"), "x\n".repeat(200)).unwrap();
+    fs::write(dir.join("b.txt"), "changed\n").unwrap();
+    let (mut app, _rx) = review(&dir);
+    app.focus = Focus::Tree;
+    app.handle(Event::Resize(40, 30));
+    assert!(!app.tree_width_visible());
+    let top = app.top;
+    keys(&mut app, "jj");
+    assert_eq!(app.file().unwrap().path, "a.txt");
+    assert_eq!(app.top, top + 2);
+    app.handle(Event::Resize(120, 30));
+    assert_eq!(app.focused(), Focus::Tree);
+    keys(&mut app, "j");
+    assert_eq!(app.file().unwrap().path, "b.txt");
 }

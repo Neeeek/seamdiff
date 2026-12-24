@@ -597,13 +597,13 @@ fn draw_tree(app: &mut App, buf: &mut Buffer) {
         // screen (an unchanged one, in the tree of changes) and the reader
         // is not moving in it.
         let selected = row == pane.sel
-            && (app.focus == Focus::Tree
+            && (app.focused() == Focus::Tree
                 || node.file.is_none()
                 || node
                     .file
                     .is_some_and(|leaf| app.file().is_some_and(|f| f.path == app.leaf_path(leaf))));
         let bg = if selected {
-            if app.focus == Focus::Tree {
+            if app.focused() == Focus::Tree {
                 SELECTION_BG
             } else {
                 SELECTION_BG_INACTIVE
@@ -743,7 +743,7 @@ fn draw_headers(app: &App, buf: &mut Buffer) {
 /// The headers of a file shown in both editors.
 fn draw_pair_header(app: &App, buf: &mut Buffer, f: &ChangedFile, left: Rect, right: Rect) {
     let y = left.y;
-    let focus_mark = |side: Side| app.focus == Focus::Diff && app.kb_side == side;
+    let focus_mark = |side: Side| app.focused() == Focus::Diff && app.kb_side == side;
     for (r, side, label, path, missing) in [
         (
             left,
@@ -856,7 +856,7 @@ fn draw_single_header(app: &App, buf: &mut Buffer, f: &ChangedFile, side: Side) 
     let y = g.toolbar.y + 1;
     let r = Rect::new(nums.x, y, nums.width + code.width + g.scrollbar.width, 1);
     fill(buf, r, HEADER_BG);
-    if app.focus == Focus::Diff {
+    if app.focused() == Focus::Diff {
         buf[(r.x, y)]
             .set_symbol("▎")
             .set_style(Style::new().fg(ACCENT).bg(HEADER_BG));
@@ -914,7 +914,7 @@ fn draw_plain_header(app: &App, buf: &mut Buffer, f: &ChangedFile) {
         1,
     );
     fill(buf, r, HEADER_BG);
-    if app.focus == Focus::Diff {
+    if app.focused() == Focus::Diff {
         buf[(r.x, y)]
             .set_symbol("▎")
             .set_style(Style::new().fg(ACCENT).bg(HEADER_BG));

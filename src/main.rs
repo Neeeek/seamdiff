@@ -63,6 +63,7 @@ Options:
                       --branch the local base until it is done)
   -w                  ignore whitespace
   --tab-width <n>     columns a tab takes, 1 to 16 (default 2)
+  --focus <where>     where the keys go at first: tree (default) or diff
   --snapshot <file>   render one frame to .svg, .png, .txt or .cells (text and
                       a map of the backgrounds, for tests) and exit
   --size <W>x<H>      snapshot size in cells (default 200x50)
@@ -82,6 +83,7 @@ struct Opts {
     fetch: bool,
     ignore_ws: bool,
     tab_width: Option<usize>,
+    focus: Option<app::Focus>,
     files: Option<(PathBuf, PathBuf)>,
     snapshot: Option<PathBuf>,
     size: (u16, u16),
@@ -116,6 +118,10 @@ fn parse(args: Vec<String>) -> Result<Opts> {
                 o.tab_width = Some(
                     render::tab_width(&n).context("--tab-width expects a number from 1 to 16")?,
                 );
+            }
+            "--focus" => {
+                let f = value("--focus")?;
+                o.focus = Some(app::Focus::parse(&f).context("--focus expects tree or diff")?);
             }
             "--files" => {
                 let a = value("--files")?;
@@ -302,6 +308,9 @@ fn embed(args: Vec<String>) -> Result<()> {
         if let Some(n) = o.tab_width {
             what.extend(["--tab-width".into(), n.to_string()]);
         }
+        if let Some(f) = o.focus {
+            what.extend(["--focus".into(), f.name().into()]);
+        }
         let pick = herdr::Pick::embedded(cwd, what, o.fetch)?;
         let mut picker = Picker::new(pick);
         let mut screen = Screen::Embedded(embed::Screen::start(o.size, tx.clone())?);
@@ -433,6 +442,9 @@ fn open(o: &Opts, cwd: &Path, tx: &Sender<Msg>) -> Result<App> {
     app.branch = o.branch;
     if let Some(n) = o.tab_width.or_else(herdr::tab_width) {
         app.tab_width = n;
+    }
+    if let Some(f) = o.focus.or_else(herdr::focus) {
+        app.focus = f;
     }
     if o.files.is_none() {
         app.asked = Some(app::Asked {
@@ -739,6 +751,7 @@ mod tests {
             "--files x y",
             "-- -x",
             "--tab-width 1",
+            "--focus tree --focus diff",
             "--tab-width 4 --tab-width 16",
         ] {
             assert!(parse(ok).is_ok(), "{ok}");
@@ -757,6 +770,7 @@ mod tests {
             ("--branch -- main", "--branch takes no revisions"),
             ("--files x y main", "--files takes no revisions"),
             ("--tab-width", "--tab-width needs a value"),
+            ("--focus left", "--focus expects tree or diff"),
             ("--tab-width 0", "--tab-width expects a number from 1 to 16"),
             (
                 "--tab-width 17",

@@ -10,10 +10,15 @@ Notable changes to SeamDiff. The format follows
 
 - The width of a tab can be set, from 1 to 16 columns: `--tab-width <n>`, or
   `tab_width` in `config.env`. The option wins over the setting.
+- Where the keys go when a review opens can be set: `--focus tree` or
+  `--focus diff`, or `focus` in `config.env`.
 
 ### Changed
 
 - A tab takes 2 columns by default, not 4.
+- A review opens with the keys going to the file tree, not to the diff: `j`
+  and `k` go through the files, `Enter` or `Tab` goes to the diff. `focus=diff`
+  brings back what it was.
 
 ## [0.9.1] - 2026-12-21
 
