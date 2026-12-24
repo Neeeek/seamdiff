@@ -180,8 +180,8 @@ impl App {
             Side::Right => self.geom.right_code,
         };
         let room = code.width.saturating_sub(1) as usize;
-        let start = crate::render::column_of(line, at);
-        let end = crate::render::column_of(line, at + len);
+        let start = crate::render::column_of(line, at, self.tab_width);
+        let end = crate::render::column_of(line, at + len, self.tab_width);
         self.hscroll = if end <= room {
             0
         } else {

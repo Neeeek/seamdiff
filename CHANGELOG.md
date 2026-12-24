@@ -6,6 +6,15 @@ Notable changes to SeamDiff. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The width of a tab can be set, from 1 to 16 columns: `--tab-width <n>`, or
+  `tab_width` in `config.env`. The option wins over the setting.
+
+### Changed
+
+- A tab takes 2 columns by default, not 4.
+
 ## [0.9.1] - 2026-12-21
 
 ### Fixed

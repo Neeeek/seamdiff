@@ -512,3 +512,36 @@ fn repository_list_down() {
 fn repository_list_wheel() {
     insta::assert_snapshot!(list_frame("wheel-down:20,5"));
 }
+
+/// Tabs are 2 columns wide unless `tab_width` in config.env or, before it,
+/// `--tab-width` says otherwise.
+#[test]
+fn tab_widths() {
+    let dir = root().join("tab-widths");
+    write(&dir, "a.txt", "");
+    write(&dir, "b.txt", "\tone\n\t\ttwo\nx\tthree\n");
+    write(&dir, "config/config.env", "tab_width=4\n");
+    write(&dir, "wrong/config.env", "tab_width=0\n");
+    // The columns at which the words start, from the start of the code.
+    let columns = |args: &[&str], config: Option<&str>| {
+        let args = [&["--files", "a.txt", "b.txt"], args].concat();
+        let config = config.map(|c| dir.join(c).display().to_string());
+        let env: Vec<_> = config
+            .iter()
+            .map(|c| ("HERDR_PLUGIN_CONFIG_DIR", c.as_str()))
+            .collect();
+        let frame = frame_with(&dir, &args, "", "120x20", &env);
+        let at = |word: &str| {
+            let line = frame.lines().find(|l| l.contains(word)).expect(word);
+            line[..line.find(word).unwrap()].chars().count()
+        };
+        let x = at("x ");
+        ["one", "two", "three"].map(|w| at(w) - x)
+    };
+    assert_eq!(columns(&[], None), [2, 4, 2]);
+    assert_eq!(columns(&[], Some("config")), [4, 8, 4]);
+    assert_eq!(columns(&["--tab-width", "8"], Some("config")), [8, 16, 8]);
+    assert_eq!(columns(&["--tab-width", "1"], None), [1, 2, 2]);
+    // Not a width: as if not set.
+    assert_eq!(columns(&[], Some("wrong")), [2, 4, 2]);
+}

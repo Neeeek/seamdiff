@@ -62,6 +62,7 @@ Options:
                       files would conflict with it (in the background; with
                       --branch the local base until it is done)
   -w                  ignore whitespace
+  --tab-width <n>     columns a tab takes, 1 to 16 (default 2)
   --snapshot <file>   render one frame to .svg, .png, .txt or .cells (text and
                       a map of the backgrounds, for tests) and exit
   --size <W>x<H>      snapshot size in cells (default 200x50)
@@ -80,6 +81,7 @@ struct Opts {
     branch: bool,
     fetch: bool,
     ignore_ws: bool,
+    tab_width: Option<usize>,
     files: Option<(PathBuf, PathBuf)>,
     snapshot: Option<PathBuf>,
     size: (u16, u16),
@@ -109,6 +111,12 @@ fn parse(args: Vec<String>) -> Result<Opts> {
             "--branch" => o.branch = true,
             "--fetch" => o.fetch = true,
             "-w" | "--ignore-whitespace" => o.ignore_ws = true,
+            "--tab-width" => {
+                let n = value("--tab-width")?;
+                o.tab_width = Some(
+                    render::tab_width(&n).context("--tab-width expects a number from 1 to 16")?,
+                );
+            }
             "--files" => {
                 let a = value("--files")?;
                 let b = value("--files")?;
@@ -286,8 +294,15 @@ fn embed(args: Vec<String>) -> Result<()> {
             (o.branch, "--branch"),
             (o.ignore_ws, "-w"),
         ];
-        let what = flags.iter().filter(|f| f.0).map(|f| f.1.to_string());
-        let pick = herdr::Pick::embedded(cwd, what.collect(), o.fetch)?;
+        let mut what: Vec<String> = flags
+            .iter()
+            .filter(|f| f.0)
+            .map(|f| f.1.to_string())
+            .collect();
+        if let Some(n) = o.tab_width {
+            what.extend(["--tab-width".into(), n.to_string()]);
+        }
+        let pick = herdr::Pick::embedded(cwd, what, o.fetch)?;
         let mut picker = Picker::new(pick);
         let mut screen = Screen::Embedded(embed::Screen::start(o.size, tx.clone())?);
         reviews_from_list(&mut screen, &mut picker, &o, &tx, &rx)?;
@@ -416,6 +431,9 @@ fn open(o: &Opts, cwd: &Path, tx: &Sender<Msg>) -> Result<App> {
     highlight::spawn(jobs_rx, tx.clone(), move |d| Msg::Highlight(id, d));
     let mut app = App::new(id, repo, spec, files, o.ignore_ws, jobs_tx, tx.clone());
     app.branch = o.branch;
+    if let Some(n) = o.tab_width.or_else(herdr::tab_width) {
+        app.tab_width = n;
+    }
     if o.files.is_none() {
         app.asked = Some(app::Asked {
             revs: o.revs.clone(),
@@ -720,6 +738,8 @@ mod tests {
             "--branch --fetch",
             "--files x y",
             "-- -x",
+            "--tab-width 1",
+            "--tab-width 4 --tab-width 16",
         ] {
             assert!(parse(ok).is_ok(), "{ok}");
         }
@@ -736,6 +756,16 @@ mod tests {
             ("--staged main", "--staged takes no revisions"),
             ("--branch -- main", "--branch takes no revisions"),
             ("--files x y main", "--files takes no revisions"),
+            ("--tab-width", "--tab-width needs a value"),
+            ("--tab-width 0", "--tab-width expects a number from 1 to 16"),
+            (
+                "--tab-width 17",
+                "--tab-width expects a number from 1 to 16",
+            ),
+            (
+                "--tab-width wide",
+                "--tab-width expects a number from 1 to 16",
+            ),
         ] {
             let e = parse(bad).err().map(|e| e.to_string());
             assert_eq!(e.as_deref(), Some(message), "{bad}");
