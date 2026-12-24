@@ -4,9 +4,9 @@ expression: "frame(shop(), & [\"--branch\"], \"v v\", \"160x40\")"
 ---
   ↑  ↓  │  ← 3/8 files →  │ Difference 1 of 5                                                                    base 67c2962 (main)  ↔  Working tree   ?  help
  Changes  2/8 viewed               │ base 67c2962 (main)  src/cart.ts                               ▎Working tree
- ▾ assets                          │ import { items } from "./catalog";                     1          1  import { items } from "./catalog";
+ ▾ assets ✓                        │ import { items } from "./catalog";                     1          1  import { items } from "./catalog";
    ✓ logo.bin                      │                                                        2 ▇▅▂      2  import { coupon } from "./coupon";                   ▐
- ▾ docs                            │ export interface Line {                                3    ▆▂    3  import { discount } from "./discount";               ▐
+ ▾ docs ✓                          │ export interface Line {                                3    ▆▂    3  import { discount } from "./discount";               ▐
    ✓ delivery.md                   │   id: number;                                          4  ▅▂      4                                                       ▐
  ▾ src                             │   count: number;                                       5    ▆▂    5  export interface Line {                              ▐
      cart.ts                       │ }                                                      6  ▅▂      6      id: number;

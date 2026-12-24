@@ -15,7 +15,7 @@ expression: "frame(shop(), & [], \"? G\", \"100x24\")"
      legac│   Ctrl+W  Ctrl+U           erase a word, the whole query                     │
      valid│   Esc  Ctrl+G              close the window                                  │
           │ Review                                                                       │
-          │   v                        branch review: file viewed, go to the next        │
+          │   v                        branch review: mark a file / folder viewed        │
           │   r  F5                    reload the changes                                │
           │   F  Shift+F5              fetch main, check for conflicts, reload           │
           │   b  Backspace             back to the repository list it came from          │

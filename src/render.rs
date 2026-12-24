@@ -417,7 +417,7 @@ const HELP: &[(&str, &str)] = &[
     ("Ctrl+W  Ctrl+U", "erase a word, the whole query"),
     ("Esc  Ctrl+G", "close the window"),
     ("", "Review"),
-    ("v", "branch review: file viewed, go to the next"),
+    ("v", "branch review: mark a file / folder viewed"),
     ("r  F5", "reload the changes"),
     ("F  Shift+F5", "fetch main, check for conflicts, reload"),
     ("b  Backspace", "back to the repository list it came from"),
@@ -637,21 +637,26 @@ fn draw_tree(app: &mut App, buf: &mut Buffer) {
                     arrow,
                     Style::new().fg(PANEL_DIM).bg(bg),
                 );
-                let name = truncate_right(&node.name, max.saturating_sub(x) as usize);
+                // Everything changed in it is viewed: as such a file, but
+                // with the tick after the name, which keeps its room.
+                let viewed = app.is_folder_viewed(&node.path);
+                let tick_w = if viewed { 2 } else { 0 };
                 // In the project tree, a folder with changes in it.
-                let fg = if node.marked {
+                let fg = if viewed {
+                    PANEL_DIM
+                } else if node.marked {
                     STATUS_MODIFIED
                 } else {
                     PANEL_FG
                 };
-                text(
-                    buf,
-                    x,
-                    y,
-                    max.saturating_sub(x),
-                    &name,
-                    Style::new().fg(fg).bg(bg),
-                );
+                let room = max.saturating_sub(x + tick_w) as usize;
+                let name = truncate_right(&node.name, room);
+                let style = Style::new().fg(fg).bg(bg);
+                x = text(buf, x, y, max.saturating_sub(x), &name, style);
+                if viewed {
+                    let tick = Style::new().fg(STATUS_ADDED).bg(bg);
+                    text(buf, x, y, max.saturating_sub(x), " ✓", tick);
+                }
             }
             Some(leaf) => {
                 x += 2;
