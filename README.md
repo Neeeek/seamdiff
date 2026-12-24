@@ -387,6 +387,9 @@ folders included, and goes to the next one that is not; files you have not
 opened are marked as they are at that moment. When all of them are marked, the
 folder has a `✓` after its name and `v` takes the marks off.
 
+`n` and `N` pass by the viewed files, to the next one that is not, until all
+are viewed; `]` and `[` go through every file.
+
 In the tree, `j` and `k` choose a file, which opens at once, `h` and `l` (or
 `Space`) close and open a folder, and `Enter` goes to the diff.
 

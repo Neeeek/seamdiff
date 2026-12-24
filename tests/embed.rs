@@ -120,6 +120,17 @@ enum Line {
     Hide,
 }
 
+/// The plugin's config folder: most keys here are for the diff. Written
+/// once, as the viewers of the other tests read it meanwhile.
+fn config() -> &'static Path {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = root().join("config");
+        write(&dir, "config.env", "focus=diff\n");
+        dir
+    })
+}
+
 /// The viewer, started as Claude Code starts it.
 struct Host {
     child: Child,
@@ -136,12 +147,9 @@ impl Host {
 
     /// With the state folder `state`, not a fresh one.
     fn start_with(dir: &Path, args: &[&str], size: &str, state: Option<&Path>) -> Host {
-        // Most keys here are for the diff.
-        let config = root().join("config");
-        write(&config, "config.env", "focus=diff\n");
         let mut child = clean(env!("CARGO_BIN_EXE_seamdiff"), &root())
             .current_dir(dir)
-            .env("HERDR_PLUGIN_CONFIG_DIR", &config)
+            .env("HERDR_PLUGIN_CONFIG_DIR", config())
             .envs(state.map(|s| ("XDG_STATE_HOME", s)))
             .arg("embed")
             .args(args)

@@ -1136,3 +1136,77 @@ fn viewed_folders() {
     assert_eq!(said(&app), "Cannot be marked as viewed: 1 file");
     assert!(app.is_viewed("docs/same.txt") && !app.is_folder_viewed("docs"));
 }
+
+/// `n` and `N` pass by the viewed files while others are left; `]` and `[`
+/// go through all.
+#[test]
+fn differences_not_viewed() {
+    let two = "1\n2\n3\n4\n5\n6\n7\n8\n9\n";
+    let dir = repo(&[
+        ("a.txt", "a\n"),
+        ("b.txt", two),
+        ("c.txt", "c\n"),
+        ("d.txt", two),
+        ("e.txt", "e\n"),
+    ]);
+    git(&dir, &["switch", "-q", "-c", "work"]);
+    for p in ["a.txt", "c.txt", "e.txt"] {
+        fs::write(dir.join(p), "changed\n").unwrap();
+    }
+    for p in ["b.txt", "d.txt"] {
+        let text = two.replace('2', "two").replace('8', "eight");
+        fs::write(dir.join(p), text).unwrap();
+    }
+    let state = Temp(dir.with_extension("state"));
+    let mut app = branch_review(&dir, &state);
+    let said = |app: &App| app.flash.clone().unwrap_or_default();
+
+    // b and c viewed: from a to the first difference of d, and back.
+    keys(&mut app, "]vv[[[");
+    assert_eq!(
+        (on(&app).as_str(), viewed(&app).as_str()),
+        ("a.txt", "b.txt c.txt")
+    );
+    keys(&mut app, "n");
+    assert_eq!((on(&app).as_str(), app.current_block()), ("d.txt", Some(0)));
+    keys(&mut app, "N");
+    assert_eq!(on(&app), "a.txt");
+    keys(&mut app, "N");
+    assert_eq!(said(&app), "Nothing left above, 2 not viewed below");
+    // Backwards it is the last difference of a file, as ever.
+    keys(&mut app, "]]]]N");
+    assert_eq!((on(&app).as_str(), app.current_block()), ("d.txt", Some(1)));
+
+    // The other keys go into them, and there `n` goes through the
+    // differences before it leaves.
+    keys(&mut app, "[[");
+    assert_eq!((on(&app).as_str(), app.current_block()), ("b.txt", Some(0)));
+    keys(&mut app, "n");
+    assert_eq!((on(&app).as_str(), app.current_block()), ("b.txt", Some(1)));
+    keys(&mut app, "n");
+    assert_eq!(on(&app), "d.txt");
+
+    // Nothing left on one side: says how many there are on the other.
+    keys(&mut app, "]v");
+    assert_eq!(viewed(&app), "b.txt c.txt e.txt");
+    assert_eq!(on(&app), "a.txt");
+    keys(&mut app, "nnn");
+    assert_eq!(on(&app), "d.txt");
+    assert_eq!(said(&app), "Nothing left below, 1 not viewed above");
+    keys(&mut app, "[[[v");
+    assert_eq!(viewed(&app), "a.txt b.txt c.txt e.txt");
+    keys(&mut app, "[N");
+    assert_eq!(on(&app), "c.txt");
+    assert_eq!(said(&app), "Nothing left above, 1 not viewed below");
+    keys(&mut app, "nN");
+    assert_eq!(on(&app), "d.txt");
+    assert_eq!(said(&app), "All the other files are viewed");
+
+    // All viewed: through every file again.
+    keys(&mut app, "v");
+    assert_eq!(app.viewed_count(), 5);
+    keys(&mut app, "[[[n");
+    assert_eq!(on(&app), "b.txt");
+    keys(&mut app, "N");
+    assert_eq!(on(&app), "a.txt");
+}

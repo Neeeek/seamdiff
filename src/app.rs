@@ -1083,7 +1083,7 @@ impl App {
         };
         match next {
             Some(i) if i < self.block_count() => self.goto_block(i),
-            _ => self.step_file(1, false),
+            _ => self.step_to_not_viewed(1),
         }
     }
 
@@ -1098,45 +1098,55 @@ impl App {
         };
         match prev {
             Some(i) => self.goto_block(i),
-            None => self.step_file(-1, true),
+            None => self.step_to_not_viewed(-1),
         }
     }
 
     /// Opens the next / previous file in tree order.
-    pub fn step_file(&mut self, dir: isize, last_diff: bool) {
-        let order = &self.changes.tree.order;
-        if order.is_empty() {
-            return;
+    pub fn step_file(&mut self, dir: isize) {
+        match self.files_from_here(dir).first() {
+            Some(&idx) => self.open(idx),
+            None => self.say_no_more(dir),
         }
-        let pos = self
-            .current
-            .and_then(|c| order.iter().position(|&f| f == c));
-        let n = order.len() as isize;
-        let next = match (pos, self.file()) {
-            (Some(p), _) => p as isize + dir,
+    }
+
+    /// The changed files after the one on screen in the tree (`dir` > 0),
+    /// or those before it, the nearest first.
+    fn files_from_here(&self, dir: isize) -> Vec<usize> {
+        let order = &self.changes.tree.order;
+        let at = |i: usize| order.iter().position(|&o| o == i);
+        let here = match (self.current.and_then(at), self.file()) {
+            (Some(p), _) if dir > 0 => p + 1,
+            (Some(p), _) => p,
             // From an unchanged file: the nearest change in the tree.
-            (None, Some(f)) if f.status == FileStatus::Unchanged => self
-                .changed_near(&f.path, dir)
-                .and_then(|i| order.iter().position(|&o| o == i))
-                .map_or(if dir > 0 { n } else { -1 }, |p| p as isize),
+            (None, Some(f)) if f.status == FileStatus::Unchanged => {
+                let near = self.changed_near(&f.path, dir).and_then(at);
+                match near {
+                    Some(p) if dir > 0 => p,
+                    Some(p) => p + 1,
+                    None if dir > 0 => order.len(),
+                    None => 0,
+                }
+            }
             (None, _) => 0,
         };
-        if !(0..n).contains(&next) {
-            self.say(if dir > 0 {
-                "Last difference in the last file"
-            } else {
-                "First difference"
-            });
+        let (before, after) = order.split_at(here);
+        if dir > 0 {
+            after.to_vec()
+        } else {
+            before.iter().rev().copied().collect()
+        }
+    }
+
+    fn say_no_more(&mut self, dir: isize) {
+        if self.changes.tree.order.is_empty() {
             return;
         }
-        let idx = order[next as usize];
-        self.open(idx);
-        if last_diff {
-            let n = self.block_count();
-            if n > 0 {
-                self.goto_block(n - 1);
-            }
-        }
+        self.say(if dir > 0 {
+            "Last difference in the last file"
+        } else {
+            "First difference"
+        });
     }
 
     // ------------------------------------------------------------------
