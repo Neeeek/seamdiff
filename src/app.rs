@@ -307,6 +307,8 @@ pub struct App {
     pub kb_side: Side,
     pub show_tree: bool,
     pub ignore_ws: bool,
+    /// Columns from one tab stop to the next.
+    pub tab_width: usize,
     /// The difference reached with next / previous, while the view stays put.
     nav: Option<(usize, Side, isize)>,
     /// A short message shown in the status bar until `flash_until`.
@@ -403,6 +405,7 @@ impl App {
             kb_side: Side::Right,
             show_tree: true,
             ignore_ws,
+            tab_width: crate::render::TAB_WIDTH,
             nav: None,
             flash: None,
             flash_until: None,

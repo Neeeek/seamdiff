@@ -26,7 +26,7 @@ Usage:
   --agent <name>    review the repository a herdr agent works in
                     (its name as `herdr agent list` shows it)
   viewer arguments  as for seamdiff itself: --staged, --branch, --fetch, -w,
-                    revisions
+                    --tab-width <n>, revisions
 
 Without -C or --agent: from a plugin action, the focused pane's repository;
 run in a herdr pane (a terminal, a script), the current directory's;

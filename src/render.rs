@@ -17,7 +17,14 @@ mod windows;
 
 pub(crate) use windows::occurrences;
 
-const TAB: usize = 4;
+/// Columns from one tab stop to the next, unless set otherwise.
+pub const TAB_WIDTH: usize = 2;
+
+/// A tab width as given in an option or a setting: from 1 to 16.
+pub fn tab_width(s: &str) -> Option<usize> {
+    s.trim().parse().ok().filter(|n| (1..=16).contains(n))
+}
+
 const CODE_PAD: u16 = 1;
 
 pub fn draw(app: &mut App, buf: &mut Buffer) {
@@ -1015,6 +1022,7 @@ fn draw_editor(app: &App, buf: &mut Buffer, v: &FileView, side: Side) {
             bg,
             inline_bg,
             app.hscroll,
+            app.tab_width,
         );
     }
 
@@ -1092,6 +1100,7 @@ fn draw_code(
     bg: Color,
     inline_bg: Color,
     hscroll: usize,
+    tab_width: usize,
 ) {
     fill(buf, Rect::new(area.x, y, area.width, 1), bg);
     if area.width <= CODE_PAD {
@@ -1121,7 +1130,7 @@ fn draw_code(
         };
         let style = Style::new().fg(fg).bg(cbg).add_modifier(modifier);
 
-        let tab = TAB - col % TAB;
+        let tab = tab_width - col % tab_width;
         let mut put = |sym: &str, w: usize, style: Style| {
             place(buf, x0, y, hscroll, avail, col, sym, w, style);
             col += w;
@@ -1203,7 +1212,7 @@ pub fn files(n: usize) -> String {
 
 /// The column, in a line of code as drawn, at which its character `at`
 /// starts: tabs, hidden and wide characters counted as `draw_code` does.
-pub fn column_of(line: &str, at: usize) -> usize {
+pub fn column_of(line: &str, at: usize, tab_width: usize) -> usize {
     let mut col = 0;
     let mut chars = 0;
     for g in line.graphemes(true) {
@@ -1212,7 +1221,7 @@ pub fn column_of(line: &str, at: usize) -> usize {
         }
         chars += g.chars().count();
         col += if g == "\t" {
-            TAB - col % TAB
+            tab_width - col % tab_width
         } else if g.chars().any(char::is_control) {
             1
         } else if unicode::hides_something(g) {

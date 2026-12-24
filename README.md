@@ -128,6 +128,7 @@ that `herdr plugin config-dir seamdiff` prints:
 tab_position=next  # where the tab goes: next (default, after the current tab), first or last
 placement=dock     # tab (default), dock, overlay, zoomed or split
 args=-w            # e.g. always ignore whitespace
+tab_width=4        # columns a tab takes, 1 to 16 (default 2)
 fetch=true         # fetch origin's default branch first, check for conflicts (below)
 scan_depth=2       # how deep the repository list looks below a folder (0: not at all)
 repos=~/work/shop/api:~/work/shop/web  # or name the repositories yourself
@@ -278,15 +279,15 @@ Then `/seamdiff` reviews the repository Claude was started in, or opens the
 /seamdiff --staged           HEAD ↔ index
 /seamdiff --branch           merge base with origin/main ↔ working tree
 /seamdiff ~/work/shop/api    another folder (in quotes if it has spaces)
-/seamdiff -h                 all of it: --fetch and -w work here too
+/seamdiff -h                 all of it: --fetch, -w and --tab-width work here too
 ```
 
 The first call after an install or an update downloads the release build and
 checks it as the herdr install does. `q` or `Esc` closes the review, and the
 same command opens it again where you left it, with the changes reloaded. It
 keeps one review at a time, until the session ends. With herdr installed,
-`args`, `fetch`, `repos` and `scan_depth` in its [`config.env`](#in-herdr)
-count here too.
+`args`, `tab_width`, `fetch`, `repos` and `scan_depth` in its
+[`config.env`](#in-herdr) count here too.
 
 To update, run `claude plugin update seamdiff@seamdiff` in a shell.
 
@@ -329,6 +330,7 @@ seamdiff main             # main ↔ working tree
 seamdiff HEAD~3 HEAD      # two revisions (also a..b, a...b)
 seamdiff --files a.txt b.txt
 seamdiff -w               # ignore whitespace
+seamdiff --tab-width 4    # columns a tab takes, 1 to 16 (default 2)
 seamdiff -C ~/work/api    # the repository at a path
 seamdiff -h               # all of it
 ```

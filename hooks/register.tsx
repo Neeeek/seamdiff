@@ -8,6 +8,7 @@ const HELP = `/seamdiff [folder] [options]
   --branch    merge base with origin/main ↔ working tree
   --fetch     fetch the default branch first, say what would conflict
   -w          ignore whitespace
+  --tab-width <n>  columns a tab takes, 1 to 16 (default 2)
 
 Outside a repository it opens a list to choose one from. In a review, ? shows
 the keys and q closes it; the same command then opens it where you left it.`
@@ -190,10 +191,13 @@ export const register: Register = on => {
 
   on('command.run', { command: 'seamdiff' }, async ($, e) => {
     const args: string[] = []
-    for (const word of wordsOf(e.args)) {
+    const words = wordsOf(e.args)
+    for (let word = words.shift(); word !== undefined; word = words.shift()) {
       if (word === '-h' || word === '--help') return { text: HELP }
       if (word === '-C') continue
-      if (word.startsWith('-')) args.push(word)
+      // The one option with a value: not a folder.
+      if (word === '--tab-width') args.push(word, ...words.splice(0, 1))
+      else if (word.startsWith('-')) args.push(word)
       else args.push('-C', word)
     }
     // Where Claude was started, not where its last command left the shell.

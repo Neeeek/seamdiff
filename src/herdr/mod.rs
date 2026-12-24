@@ -26,7 +26,7 @@ use crate::unicode;
 
 pub(crate) use api::{api, api_no_wait, notify};
 use config::home;
-pub(crate) use config::{embed_args, state_dir};
+pub(crate) use config::{embed_args, state_dir, tab_width};
 pub(crate) use discover::{Around, Found, find_repos, open_command};
 pub(crate) use pane::{hand_back_focus, open_pane, tab_after};
 pub(crate) use pick::Pick;
@@ -62,17 +62,23 @@ fn project_name(root: &Path, workspace_label: Option<&str>, workspace_cwd: Optio
     )
 }
 
-/// The viewer's arguments in a few words: `branch`, `staged -w`.
+/// The viewer's arguments in a few words: `branch`, `staged -w`. Not those
+/// that do not change what is compared.
 pub(crate) fn describe(args: &[String]) -> String {
-    args.iter()
-        .filter(|a| *a != "--fetch")
-        .map(|a| match a.as_str() {
-            "--staged" | "--cached" => "staged",
-            "--branch" => "branch",
-            other => other,
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
+    let mut words = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--fetch" => {}
+            "--tab-width" => {
+                it.next();
+            }
+            "--staged" | "--cached" => words.push("staged"),
+            "--branch" => words.push("branch"),
+            other => words.push(other),
+        }
+    }
+    words.join(" ")
 }
 
 /// What the tab of a repository list is called in place of a project.
@@ -118,6 +124,8 @@ mod tests {
             tab_label("myapp", &["--staged".into()]),
             "Diff | myapp (staged)"
         );
+        let args = ["--tab-width", "4", "--branch", "-w"].map(String::from);
+        assert_eq!(tab_label("myapp", &args), "Diff | myapp (branch -w)");
     }
 
     #[test]
