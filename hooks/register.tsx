@@ -9,6 +9,7 @@ const HELP = `/seamdiff [folder] [options]
   --fetch     fetch the default branch first, say what would conflict
   -w          ignore whitespace
   --tab-width <n>  columns a tab takes, 1 to 16 (default 2)
+  --focus <where>  where the keys go at first: tree (default) or diff
 
 Outside a repository it opens a list to choose one from. In a review, ? shows
 the keys and q closes it; the same command then opens it where you left it.`
@@ -195,8 +196,8 @@ export const register: Register = on => {
     for (let word = words.shift(); word !== undefined; word = words.shift()) {
       if (word === '-h' || word === '--help') return { text: HELP }
       if (word === '-C') continue
-      // The one option with a value: not a folder.
-      if (word === '--tab-width') args.push(word, ...words.splice(0, 1))
+      // Options with a value: it is not a folder.
+      if (word === '--tab-width' || word === '--focus') args.push(word, ...words.splice(0, 1))
       else if (word.startsWith('-')) args.push(word)
       else args.push('-C', word)
     }

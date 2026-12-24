@@ -228,7 +228,7 @@ impl App {
             _ => {}
         }
 
-        match self.focus {
+        match self.focused() {
             Focus::Diff => self.diff_key(k, ctrl),
             Focus::Tree => self.tree_key(k),
         }

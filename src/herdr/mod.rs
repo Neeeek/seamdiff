@@ -26,7 +26,7 @@ use crate::unicode;
 
 pub(crate) use api::{api, api_no_wait, notify};
 use config::home;
-pub(crate) use config::{embed_args, state_dir, tab_width};
+pub(crate) use config::{embed_args, focus, state_dir, tab_width};
 pub(crate) use discover::{Around, Found, find_repos, open_command};
 pub(crate) use pane::{hand_back_focus, open_pane, tab_after};
 pub(crate) use pick::Pick;
@@ -70,7 +70,7 @@ pub(crate) fn describe(args: &[String]) -> String {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--fetch" => {}
-            "--tab-width" => {
+            "--tab-width" | "--focus" => {
                 it.next();
             }
             "--staged" | "--cached" => words.push("staged"),
@@ -124,7 +124,7 @@ mod tests {
             tab_label("myapp", &["--staged".into()]),
             "Diff | myapp (staged)"
         );
-        let args = ["--tab-width", "4", "--branch", "-w"].map(String::from);
+        let args = ["--tab-width", "4", "--branch", "--focus", "diff", "-w"].map(String::from);
         assert_eq!(tab_label("myapp", &args), "Diff | myapp (branch -w)");
     }
 
