@@ -6,6 +6,8 @@ Notable changes to SeamDiff. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-24
+
 ### Added
 
 - The width of a tab can be set, from 1 to 16 columns: `--tab-width <n>`, or
@@ -18,9 +20,11 @@ Notable changes to SeamDiff. The format follows
 - In a branch review, `v` marks the file on screen as viewed and goes to the
   next one that is not; `v` on a marked file takes the mark off. Marked files
   have a `✓` in the tree, and its header counts them. The marks are kept for
-  the next time, and a file that has changed since loses its mark. With a
-  folder selected in the tree, `v` does so for every changed file in it. `n`
-  and `N` pass by the viewed files; `]` and `[` do not.
+  the next time, and a file that has changed since loses its mark.
+- With a folder selected in the tree, `v` marks every changed file in it, or
+  takes the marks off when all have one.
+- `n` and `N` pass by the viewed files until all are viewed; `]` and `[` go
+  through every file.
 
 ### Changed
 
@@ -314,7 +318,8 @@ First public release.
   characters, size limits, no `core.fsmonitor`, and a check that a reused pane
   still runs the viewer.
 
-[Unreleased]: https://github.com/Neeeek/seamdiff/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/Neeeek/seamdiff/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/Neeeek/seamdiff/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/Neeeek/seamdiff/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/Neeeek/seamdiff/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/Neeeek/seamdiff/compare/v0.8.0...v0.8.1
