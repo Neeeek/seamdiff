@@ -356,7 +356,7 @@ seamdiff -h               # all of it
 | `a`                        | tree of every file / of the changes (below) |
 | `o` `Ctrl+P`               | find a file by name (below)             |
 | `/`                        | search the text of every file (below)   |
-| `v`                        | branch review: file viewed, go to the next (below) |
+| `v`                        | branch review: mark a file / folder viewed (below) |
 | `r` `F5`                   | reload: HEAD and the base again too     |
 | `F` `Shift+F5`             | fetch main, check for conflicts, reload |
 | `b` `Backspace`            | back to the repository list it came from |
@@ -379,8 +379,13 @@ goes to the next one that is not; on a marked file it takes the mark off. The
 tree shows `✓` at the marked files and counts them in its header. The marks are
 kept with the place, for the branch, and a file loses its mark once either of
 the versions compared changes: the review says how many did when it opens or
-reloads. A file written to after you opened it is not marked but reloaded, so a
-mark is always for what you saw.
+reloads. A file written to after you opened it is not marked but reloaded, so
+the mark is for what you saw.
+
+With a folder selected in the tree, `v` marks every changed file in it, closed
+folders included, and goes to the next one that is not; files you have not
+opened are marked as they are at that moment. When all of them are marked, the
+folder has a `✓` after its name and `v` takes the marks off.
 
 In the tree, `j` and `k` choose a file, which opens at once, `h` and `l` (or
 `Space`) close and open a folder, and `Enter` goes to the diff.

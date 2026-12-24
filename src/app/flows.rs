@@ -907,6 +907,36 @@ fn back_where_it_was_left() {
     assert!(app.file().is_none());
 }
 
+/// A review of the branch, remembered in `state`.
+fn branch_review(dir: &Path, state: &Path) -> App {
+    let repo = Repo::discover(dir).unwrap();
+    let spec = repo.spec(&[], false, true).unwrap();
+    let files = repo.changes(&spec).unwrap();
+    let (jobs, _) = channel();
+    let (msgs, _) = channel();
+    let mut app = App::new(1, Some(repo), spec, files, false, jobs, msgs);
+    app.branch = true;
+    app.asked = Some(super::Asked {
+        revs: Vec::new(),
+        staged: false,
+    });
+    app.remember_in(Some(state.to_path_buf()));
+    app.start(Rect::new(0, 0, 120, 30));
+    app
+}
+
+/// The file on screen.
+fn on(app: &App) -> String {
+    app.file().unwrap().path.clone()
+}
+
+/// The files marked as viewed.
+fn viewed(app: &App) -> String {
+    let mut v: Vec<_> = app.viewed.iter().cloned().collect();
+    v.sort();
+    v.join(" ")
+}
+
 /// `v` marks the files of a branch review, one after another; a mark is kept
 /// for the next time and falls once either version changes.
 #[test]
@@ -924,28 +954,7 @@ fn viewed_marks() {
     git(&dir, &["commit", "-qam", "Work"]);
     std::os::unix::fs::symlink("a.txt", dir.join("link")).unwrap();
     let state = Temp(dir.with_extension("state"));
-    let open = || {
-        let r = Repo::discover(&dir).unwrap();
-        let spec = r.spec(&[], false, true).unwrap();
-        let files = r.changes(&spec).unwrap();
-        let (jobs, _) = channel();
-        let (msgs, _) = channel();
-        let mut app = App::new(1, Some(r), spec, files, false, jobs, msgs);
-        app.branch = true;
-        app.asked = Some(super::Asked {
-            revs: Vec::new(),
-            staged: false,
-        });
-        app.remember_in(Some(state.to_path_buf()));
-        app.start(Rect::new(0, 0, 120, 30));
-        app
-    };
-    let on = |app: &App| app.file().unwrap().path.clone();
-    let viewed = |app: &App| {
-        let mut v: Vec<_> = app.viewed.iter().cloned().collect();
-        v.sort();
-        v.join(" ")
-    };
+    let open = || branch_review(&dir, &state);
 
     let mut app = open();
     keys(&mut app, "v");
@@ -1018,4 +1027,112 @@ fn viewed_marks() {
     keys(&mut app, "v");
     assert!(app.flash.as_deref().unwrap().contains("--branch"));
     assert_eq!(viewed(&app), "");
+}
+
+/// `v` on a folder of the tree is for every changed file in it.
+#[test]
+fn viewed_folders() {
+    let dir = repo(&[
+        ("api/v1/one.txt", "1\n"),
+        ("api/v1/two.txt", "2\n"),
+        ("api/list.txt", "3\n"),
+        ("api/same.txt", "4\n"),
+        ("apis.txt", "5\n"),
+        ("docs/same.txt", "6\n"),
+        ("web/page.txt", "7\n"),
+    ]);
+    git(&dir, &["switch", "-q", "-c", "work"]);
+    let changed = ["api/v1/one.txt", "api/v1/two.txt", "api/list.txt"];
+    for p in changed.iter().chain(&["apis.txt", "web/page.txt"]) {
+        fs::write(dir.join(p), "changed\n").unwrap();
+    }
+    let state = Temp(dir.with_extension("state"));
+    let open = || branch_review(&dir, &state);
+    let said = |app: &App| app.flash.clone().unwrap_or_default();
+    let all = "api/list.txt api/v1/one.txt api/v1/two.txt";
+
+    // From the first file, api/v1/one.txt, up to `v1`, closed, then marked:
+    // on to the next file outside it.
+    let mut app = open();
+    assert_eq!(app.focused(), Focus::Tree);
+    keys(&mut app, "khv");
+    assert_eq!(viewed(&app), "api/v1/one.txt api/v1/two.txt");
+    assert_eq!(on(&app), "api/list.txt");
+    assert_eq!(said(&app), "Viewed 2 files in api/v1, 2 of 5");
+    let frame = draw(&mut app);
+    assert!(
+        frame.contains("▸ v1 ✓") && !frame.contains("▾ api ✓"),
+        "{frame}"
+    );
+
+    // A folder with some marked: the rest are, and `apis.txt` is not in it.
+    keys(&mut app, "gv");
+    assert_eq!(viewed(&app), all);
+    assert_eq!(on(&app), "web/page.txt");
+    assert_eq!(said(&app), "Viewed 1 file in api, 3 of 5");
+    assert!(draw(&mut app).contains("▾ api ✓"));
+    assert_eq!(viewed(&open()), all);
+
+    // With the keys going to the diff, `v` is for the file on screen.
+    keys(&mut app, "gfv");
+    assert_eq!(on(&app), "apis.txt");
+    assert_eq!(viewed(&app), format!("{all} web/page.txt"));
+
+    // All marked: the marks come off, those of the folder only.
+    keys(&mut app, "fgv");
+    assert_eq!(viewed(&app), "web/page.txt");
+    assert_eq!(said(&app), "No longer marked as viewed: 3 files in api");
+    assert_eq!(app.pane().selected_folder(), Some("api"));
+    assert_eq!(viewed(&open()), "web/page.txt");
+
+    // Among every file of the project, only the changed ones count.
+    keys(&mut app, "agv");
+    assert_eq!(viewed(&app), format!("{all} web/page.txt"));
+    let row = |app: &App, path: &str| {
+        let tree = &app.pane().tree;
+        let at = |&id: &usize| tree.nodes[id].path == path;
+        tree.rows.iter().position(at).unwrap()
+    };
+    let docs = row(&app, "docs");
+    app.tree_select(docs);
+    keys(&mut app, "v");
+    assert_eq!(said(&app), "Nothing has changed in docs");
+    keys(&mut app, "agv");
+    assert_eq!(viewed(&app), "web/page.txt");
+
+    // Written after it was opened: not marked but shown anew; one that was
+    // not opened is marked as it is.
+    let mut app = open();
+    app.open_path("api/v1/two.txt");
+    fs::write(dir.join("api/v1/two.txt"), "not seen\n").unwrap();
+    fs::write(dir.join("api/list.txt"), "not opened\n").unwrap();
+    keys(&mut app, "gv");
+    assert_eq!(viewed(&app), "api/list.txt api/v1/one.txt web/page.txt");
+    assert_eq!(on(&app), "api/v1/two.txt");
+    assert_eq!(app.view().unwrap().right[0], "not seen");
+    assert_eq!(
+        said(&app),
+        "Viewed 2 files in api, 3 of 5. Changed since opened: 1 file, reloaded, not marked"
+    );
+
+    // A repository in the folder cannot be marked; the rest is.
+    let sub = dir.join("docs/sub");
+    fs::create_dir_all(&sub).unwrap();
+    git(&sub, &["init", "-q"]);
+    git(&sub, &["commit", "-q", "--allow-empty", "-m", "Inside"]);
+    fs::write(dir.join("docs/same.txt"), "changed\n").unwrap();
+    git(&dir, &["add", "docs"]);
+    let mut app = open();
+    let docs = row(&app, "docs");
+    app.tree_select(docs);
+    keys(&mut app, "v");
+    assert_eq!(on(&app), "docs/sub");
+    assert_eq!(
+        said(&app),
+        "Viewed 1 file in docs, 4 of 7. Cannot be marked as viewed: 1 file"
+    );
+    app.tree_select(docs);
+    keys(&mut app, "v");
+    assert_eq!(said(&app), "Cannot be marked as viewed: 1 file");
+    assert!(app.is_viewed("docs/same.txt") && !app.is_folder_viewed("docs"));
 }

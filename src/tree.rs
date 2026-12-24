@@ -67,6 +67,12 @@ impl TreePane {
         self.scroll = (self.scroll as isize + delta).clamp(0, max as isize) as usize;
     }
 
+    /// The path of the selected row, if it is a folder.
+    pub fn selected_folder(&self) -> Option<&str> {
+        let node = &self.tree.nodes[*self.tree.rows.get(self.sel)?];
+        node.file.is_none().then_some(node.path.as_str())
+    }
+
     /// Whether the selected row is a folder that is open.
     pub fn selected_is_open(&self) -> bool {
         self.tree.is_dir(self.sel)
