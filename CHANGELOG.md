@@ -12,6 +12,9 @@ Notable changes to SeamDiff. The format follows
   `tab_width` in `config.env`. The option wins over the setting.
 - Where the keys go when a review opens can be set: `--focus tree` or
   `--focus diff`, or `focus` in `config.env`.
+- A review opens where it was left: the same file, line and focus, in herdr,
+  Claude Code or a terminal. Each branch and each comparison (`--branch`,
+  `--staged`, revisions) has a place of its own.
 
 ### Changed
 

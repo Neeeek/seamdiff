@@ -365,6 +365,14 @@ seamdiff -h               # all of it
 A review opens with the keys going to the tree (`focus=diff` in
 [`config.env`](#in-herdr) or `--focus diff` starts in the diff instead).
 
+A review closed and opened again goes back to where you left it: the file, the
+line and whether the keys went to the tree or the diff. Every repository, branch
+and comparison (`--staged`, `--branch`, revisions) has a place of its own. If
+lines were added or removed meanwhile, the line is found by its text; if the
+file is no longer in the review, it starts from the first one. A focus given
+with `--focus` wins over the one remembered; `focus` in `config.env` is for
+reviews not opened before. Two files (`--files`) are not remembered.
+
 In the tree, `j` and `k` choose a file, which opens at once, `h` and `l` (or
 `Space`) close and open a folder, and `Enter` goes to the diff.
 
@@ -450,6 +458,9 @@ came from somewhere else.
   up after a minute. It does use the remote and the credentials setup from the
   repository's `.git/config`, so leave `fetch=true` off if you open reviews of
   repositories you do not trust.
+- Where you left a review is kept outside the repository, in
+  `~/.local/state/seamdiff` (or under `XDG_STATE_HOME`), for 90 days: paths,
+  line numbers and a hash of a line, not the text of your files.
 - One exception, as with `git diff`: in a partial clone (`--filter`), git
   fetches the files you open that it does not have yet (the changed ones
   first), from the remote in `.git/config`. The text search (`/`) never does,

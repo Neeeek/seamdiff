@@ -26,7 +26,7 @@ use crate::unicode;
 
 pub(crate) use api::{api, api_no_wait, notify};
 use config::home;
-pub(crate) use config::{embed_args, focus, state_dir, tab_width};
+pub(crate) use config::{embed_args, focus, own_state_dir, state_dir, tab_width};
 pub(crate) use discover::{Around, Found, find_repos, open_command};
 pub(crate) use pane::{hand_back_focus, open_pane, tab_after};
 pub(crate) use pick::Pick;
