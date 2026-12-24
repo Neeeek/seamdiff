@@ -1210,3 +1210,120 @@ fn differences_not_viewed() {
     keys(&mut app, "N");
     assert_eq!(on(&app), "a.txt");
 }
+
+/// A folder selected in the tree is on screen in place of the file opened
+/// last, and the keys start from it.
+#[test]
+fn folders_on_screen() {
+    let long: String = (0..200).map(|i| format!("{i}\n")).collect();
+    let dir = repo(&[
+        ("api/v1/one.txt", &long),
+        ("api/v1/two.txt", "2\n"),
+        ("docs/same.txt", "3\n"),
+        ("web/page.txt", "4\n"),
+        ("web/same.txt", "5\n"),
+        ("z.txt", "6\n"),
+    ]);
+    fs::write(
+        dir.join("api/v1/one.txt"),
+        long.replace("\n50\n", "\nfifty\n")
+            .replace("\n150\n", "\n!\n"),
+    )
+    .unwrap();
+    fs::remove_file(dir.join("api/v1/two.txt")).unwrap();
+    fs::write(dir.join("web/page.txt"), "changed\n").unwrap();
+    fs::write(dir.join("web/new.txt"), "new\n").unwrap();
+    fs::write(dir.join("z.txt"), "changed\n").unwrap();
+    let (mut app, _rx) = review(&dir);
+    let folder = |app: &App| app.shown_folder().map(str::to_string);
+    let select = |app: &mut App, path: &str| {
+        assert_eq!(app.focused(), Focus::Tree);
+        assert!(app.select_folder(path), "{path}");
+        assert_eq!(app.shown_folder(), Some(path));
+    };
+
+    // The file's place is kept while the folder is on screen.
+    keys(&mut app, "n");
+    assert_eq!(app.current_block(), Some(1));
+    let top = app.top;
+    keys(&mut app, "fk");
+    assert_eq!(folder(&app).as_deref(), Some("api/v1"));
+    let frame = draw(&mut app);
+    assert!(
+        frame.contains("2 changed files: 1 modified, 1 deleted"),
+        "{frame}"
+    );
+    assert!(!frame.contains("fifty"), "{frame}");
+    assert!(frame.contains("–/5 files"), "{frame}");
+    let wheel = |app: &mut App, kind| {
+        app.handle(Event::Mouse(MouseEvent {
+            kind,
+            column: 80,
+            row: 10,
+            modifiers: KeyModifiers::NONE,
+        }));
+    };
+    wheel(&mut app, MouseEventKind::ScrollDown);
+    wheel(&mut app, MouseEventKind::ScrollRight);
+    assert_eq!((app.top, app.hscroll), (top, 0));
+
+    // Closed, then back to the file, by key or by a click: the folder opens
+    // again, as the file is in it.
+    keys(&mut app, "h");
+    assert!(draw(&mut app).contains("Enter  open the folder"));
+    keys(&mut app, "f");
+    assert_eq!((folder(&app), app.focused()), (None, Focus::Diff));
+    assert_eq!((on(&app).as_str(), app.top), ("api/v1/one.txt", top));
+    assert!(app.pane().selected_folder().is_none());
+    keys(&mut app, "fk");
+    assert!(folder(&app).is_some());
+    wheel(&mut app, MouseEventKind::Down(MouseButton::Left));
+    assert_eq!((folder(&app), app.focused()), (None, Focus::Diff));
+    assert_eq!((on(&app).as_str(), app.top), ("api/v1/one.txt", top));
+    assert!(app.pane().selected_folder().is_none());
+
+    // Forward goes into the folder, back to the file before it.
+    keys(&mut app, "f");
+    for (press, file) in [
+        ("n", "web/new.txt"),
+        ("]", "web/new.txt"),
+        ("N", "api/v1/two.txt"),
+        ("[", "api/v1/two.txt"),
+    ] {
+        select(&mut app, "web");
+        keys(&mut app, press);
+        assert_eq!((on(&app).as_str(), folder(&app)), (file, None), "{press}");
+    }
+
+    // The tree of every file keeps the folder; one without changes is
+    // between those around it.
+    select(&mut app, "web");
+    keys(&mut app, "a");
+    assert_eq!(folder(&app).as_deref(), Some("web"));
+    select(&mut app, "docs");
+    assert!(draw(&mut app).contains("No changes"));
+    keys(&mut app, "n");
+    assert_eq!(on(&app), "web/new.txt");
+    select(&mut app, "docs");
+    keys(&mut app, "N");
+    assert_eq!(on(&app), "api/v1/two.txt");
+    // Only that tree has it.
+    select(&mut app, "docs");
+    keys(&mut app, "a");
+    assert_eq!((folder(&app), on(&app).as_str()), (None, "api/v1/two.txt"));
+
+    // A reload keeps it, while there are changes in it.
+    select(&mut app, "web");
+    keys(&mut app, "r");
+    assert_eq!(folder(&app).as_deref(), Some("web"));
+    fs::remove_file(dir.join("web/new.txt")).unwrap();
+    fs::write(dir.join("web/page.txt"), "4\n").unwrap();
+    keys(&mut app, "r");
+    assert_eq!((folder(&app), on(&app).as_str()), (None, "api/v1/two.txt"));
+
+    // Without the tree there is a file on screen, the one selected.
+    select(&mut app, "api/v1");
+    keys(&mut app, "tt");
+    assert_eq!((folder(&app), app.focused()), (None, Focus::Diff));
+    assert!(app.pane().selected_folder().is_none());
+}

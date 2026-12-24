@@ -94,6 +94,21 @@ impl FileStatus {
         }
     }
 
+    /// As said of a file: "2 modified".
+    pub fn name(self) -> &'static str {
+        match self {
+            FileStatus::Modified => "modified",
+            FileStatus::Added => "added",
+            FileStatus::Deleted => "deleted",
+            FileStatus::Renamed => "renamed",
+            FileStatus::Copied => "copied",
+            FileStatus::TypeChanged => "of another type",
+            FileStatus::Unmerged => "unmerged",
+            FileStatus::Untracked => "untracked",
+            FileStatus::Unchanged => "unchanged",
+        }
+    }
+
     pub fn has_left(self) -> bool {
         match self {
             FileStatus::Added

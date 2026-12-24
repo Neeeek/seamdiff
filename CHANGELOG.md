@@ -28,6 +28,9 @@ Notable changes to SeamDiff. The format follows
 - A review opens with the keys going to the file tree, not to the diff: `j`
   and `k` go through the files, `Enter` or `Tab` goes to the diff. `focus=diff`
   brings back what it was.
+- With a folder selected in the tree, the screen says how many files have
+  changed in it, not showing the last file any more, and `n`, `N`, `]` and `[`
+  start from the folder. `Tab` goes back to that file.
 
 ## [0.9.1] - 2026-12-21
 

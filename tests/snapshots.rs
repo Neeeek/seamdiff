@@ -81,6 +81,10 @@ shot!(cart_narrow, [], "] ]", "80x24");
 shot!(prev_change_wraps, [], "N");
 shot!(help, [], "?");
 shot!(tree_hidden, [], "t");
+// A folder of the tree, in place of the file opened last.
+shot!(folder, [], "] ] tab k");
+shot!(folder_closed_wide, [], "] ] tab k h", "220x16");
+shot!(folder_back_to_the_file, [], "] ] n tab k h tab");
 shot!(tree_focus_moves, [], "tab j j enter");
 shot!(cyrillic_layout, [], "т");
 shot!(narrow, [], "", "80x24");
@@ -105,6 +109,8 @@ shot!(branch, ["--branch"], "");
 shot!(branch_viewed, ["--branch"], "v v");
 // Up from src/cart.ts to its folder.
 shot!(branch_viewed_folder, ["--branch"], "] ] tab k v");
+shot!(branch_folder, ["--branch"], "] ] v tab k k");
+shot!(branch_folder_all_viewed, ["--branch"], "] ] tab k v j j j");
 shot!(viewed_needs_a_branch, [], "v");
 shot!(range, ["main..feature/cart"], "");
 shot!(range_merge_base, ["main...feature/cart"], "");

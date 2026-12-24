@@ -3,12 +3,14 @@
 mod find;
 #[cfg(test)]
 mod flows;
+mod folder;
 mod input;
 mod project;
 mod resume;
 mod search;
 mod viewed;
 
+use folder::is_in;
 use project::Project;
 pub use project::TreeMode;
 
@@ -27,7 +29,7 @@ use crate::git::{self, ChangedFile, Content, FileStatus, Repo, Source, Spec};
 use crate::highlight::{self, Highlighted};
 use crate::memory::{Memory, Place};
 use crate::model::{Block, LineMap, Side, compute_blocks};
-use crate::tree::{Tree, TreePane};
+use crate::tree::{Tree, TreePane, tree_order};
 
 pub const NO_BLOCK: u32 = u32::MAX;
 
@@ -707,6 +709,7 @@ impl App {
             .map(|f| f.path.clone())
             .collect();
         let keep = self.file().map(|f| f.path.clone());
+        let folder = self.shown_folder().map(str::to_string);
         let (master, top) = (self.master, self.top);
         self.generation += 1;
         self.views.clear();
@@ -739,6 +742,9 @@ impl App {
             self.nav = None;
         } else if let Some(&first) = self.changes.tree.order.first() {
             self.open(first);
+        }
+        if let Some(dir) = folder {
+            self.select_folder(&dir);
         }
         // The finder holds places in the list of files, and the search
         // lines of files: both changed.
@@ -1073,6 +1079,9 @@ impl App {
     }
 
     pub fn next_diff(&mut self) {
+        if self.shown_folder().is_some() {
+            return self.step_to_not_viewed(1);
+        }
         let next = match self.current_block() {
             Some(i) => Some(i + 1),
             None => {
@@ -1088,6 +1097,9 @@ impl App {
     }
 
     pub fn prev_diff(&mut self) {
+        if self.shown_folder().is_some() {
+            return self.step_to_not_viewed(-1);
+        }
         let prev = match self.current_block() {
             Some(i) => i.checked_sub(1),
             None => {
@@ -1111,11 +1123,21 @@ impl App {
     }
 
     /// The changed files after the one on screen in the tree (`dir` > 0),
-    /// or those before it, the nearest first.
+    /// or those before it, the nearest first. Those of a folder on screen
+    /// are after it.
     fn files_from_here(&self, dir: isize) -> Vec<usize> {
         let order = &self.changes.tree.order;
         let at = |i: usize| order.iter().position(|&o| o == i);
-        let here = match (self.current.and_then(at), self.file()) {
+        let first =
+            |wanted: &dyn Fn(&str) -> bool| order.iter().position(|&i| wanted(&self.files[i].path));
+        let in_folder = self.shown_folder().map(|folder| {
+            // With nothing changed in it: where a file of it would be.
+            let inside = format!("{folder}/");
+            first(&|p| is_in(p, folder))
+                .or_else(|| first(&|p| tree_order(p, &inside).is_gt()))
+                .unwrap_or(order.len())
+        });
+        let of_file = || match (self.current.and_then(at), self.file()) {
             (Some(p), _) if dir > 0 => p + 1,
             (Some(p), _) => p,
             // From an unchanged file: the nearest change in the tree.
@@ -1130,6 +1152,7 @@ impl App {
             }
             (None, _) => 0,
         };
+        let here = in_folder.unwrap_or_else(of_file);
         let (before, after) = order.split_at(here);
         if dir > 0 {
             after.to_vec()

@@ -1,7 +1,8 @@
 //! Marks on the files of a branch review already looked at (`v`). A mark is
 //! for the two versions compared: when either changes, it no longer counts.
 
-use super::{App, Focus, unpack};
+use super::folder::is_in;
+use super::{App, unpack};
 use crate::git::{ChangedFile, FileStatus};
 use crate::render::files;
 
@@ -22,11 +23,6 @@ impl App {
         }
         let mut inside = self.changed_in(dir).peekable();
         inside.peek().is_some() && inside.all(|i| self.is_viewed(&self.files[i].path))
-    }
-
-    /// The changed files in the folder `dir`, at any depth.
-    fn changed_in(&self, dir: &str) -> impl Iterator<Item = usize> {
-        (0..self.changed).filter(move |&i| is_in(&self.files[i].path, dir))
     }
 
     /// Compares the marked files with what they were when marked. Returns
@@ -56,9 +52,7 @@ impl App {
         if !self.branch {
             return self.say("Files are marked as viewed in a branch review (--branch)");
         }
-        if self.focused() == Focus::Tree
-            && let Some(dir) = self.pane().selected_folder().map(str::to_string)
-        {
+        if let Some(dir) = self.shown_folder().map(str::to_string) {
             return self.toggle_folder_viewed(&dir);
         }
         let (Some(repo), Some(idx), Some(f)) = (&self.repo, self.current, self.file().cloned())
@@ -229,9 +223,4 @@ impl App {
             m.save_marks(&self.marks);
         }
     }
-}
-
-/// Whether `path` is in the folder `dir`, at any depth.
-fn is_in(path: &str, dir: &str) -> bool {
-    path.strip_prefix(dir).is_some_and(|p| p.starts_with('/'))
 }

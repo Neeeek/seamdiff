@@ -173,11 +173,11 @@ impl App {
                 return;
             }
             KeyCode::Tab | KeyCode::BackTab | KeyCode::Char('f') if !ctrl => {
-                self.focus = if self.focus == Focus::Tree || !self.tree_width_visible() {
-                    Focus::Diff
+                if self.focus == Focus::Tree || !self.tree_width_visible() {
+                    self.focus_diff();
                 } else {
-                    Focus::Tree
-                };
+                    self.focus = Focus::Tree;
+                }
                 return;
             }
             KeyCode::Char('t') => {
@@ -185,7 +185,7 @@ impl App {
                 self.tree_hidden_for_one = false;
                 self.relayout();
                 if !self.tree_width_visible() {
-                    self.focus = Focus::Diff;
+                    self.focus_diff();
                 }
                 return;
             }
@@ -307,12 +307,16 @@ impl App {
                     *scroll = scroll.saturating_add_signed(d);
                 } else if g.tree.contains(p) {
                     self.pane_mut().scroll_by(d, g.tree.height as usize);
+                } else if self.shown_folder().is_some() {
+                    // Nothing to scroll.
                 } else if shift {
                     self.hscroll_by(d * 2);
                 } else if let Some(side) = g.side_at(p) {
                     self.scroll(side, d);
                 }
             }
+            MouseEventKind::ScrollLeft | MouseEventKind::ScrollRight
+                if self.shown_folder().is_some() => {}
             MouseEventKind::ScrollLeft => self.hscroll_by(-6),
             MouseEventKind::ScrollRight => self.hscroll_by(6),
             MouseEventKind::Down(MouseButton::Left) => {
@@ -333,6 +337,8 @@ impl App {
                             self.tree_select(row);
                         }
                     }
+                } else if self.shown_folder().is_some() && g.side_at(p).is_some() {
+                    self.focus_diff();
                 } else if g.scrollbar.contains(p) {
                     self.focus = Focus::Diff;
                     self.dragging_scrollbar = true;

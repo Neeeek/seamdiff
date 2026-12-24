@@ -280,6 +280,18 @@ impl Tree {
     /// The visible row of a file, expanding its directories if needed.
     pub fn reveal(&mut self, file: usize) -> Option<usize> {
         let id = self.nodes.iter().position(|n| n.file == Some(file))?;
+        self.reveal_node(id)
+    }
+
+    /// The visible row of the folder at `path`, expanding those it is in if
+    /// needed.
+    pub fn reveal_folder(&mut self, path: &str) -> Option<usize> {
+        let is_it = |n: &Node| n.file.is_none() && n.path == path;
+        let id = self.nodes.iter().position(is_it)?;
+        self.reveal_node(id)
+    }
+
+    fn reveal_node(&mut self, id: usize) -> Option<usize> {
         let mut p = self.nodes[id].parent;
         let mut changed = false;
         while let Some(pid) = p {

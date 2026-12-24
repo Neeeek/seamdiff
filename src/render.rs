@@ -51,8 +51,9 @@ pub fn draw(app: &mut App, buf: &mut Buffer) {
         draw_tree(app, buf);
     }
 
-    match app.view() {
-        Some(v) => {
+    match (app.shown_folder(), app.view()) {
+        (Some(dir), _) => draw_folder(app, buf, dir),
+        (None, Some(v)) => {
             draw_headers(app, buf);
             match app.single() {
                 Some(side) => draw_editor(app, buf, v, side),
@@ -64,7 +65,7 @@ pub fn draw(app: &mut App, buf: &mut Buffer) {
             }
             draw_scrollbar(app, buf, v);
         }
-        None => {
+        (None, None) => {
             let r = Rect::new(
                 g.left_code.x,
                 g.left_code.y,
@@ -204,10 +205,11 @@ fn draw_toolbar(app: &mut App, buf: &mut Buffer) {
         .current
         .and_then(|c| app.changes.tree.order.iter().position(|&f| f == c))
         .map_or("–".to_string(), |p| (p + 1).to_string());
-    let pos = if app.current.is_none() {
-        "0".into()
-    } else {
-        pos
+    let folder = app.shown_folder().is_some();
+    let pos = match app.current {
+        None => "0".into(),
+        Some(_) if folder => "–".into(),
+        Some(_) => pos,
     };
     x = text(
         buf,
@@ -218,10 +220,13 @@ fn draw_toolbar(app: &mut App, buf: &mut Buffer) {
         base,
     );
     app.geom.btn_next_file = button(buf, &mut x, " → ");
-    x = text(buf, x, y, max.saturating_sub(x), " │ ", dim);
+    if !folder {
+        x = text(buf, x, y, max.saturating_sub(x), " │ ", dim);
+    }
 
     let n = app.block_count();
     let diffs = match (app.current_block(), n) {
+        _ if folder => String::new(),
         (_, 0) if app.view().is_some_and(|v| v.plain) => "Unchanged".to_string(),
         (_, 0)
             if app
@@ -314,9 +319,18 @@ fn draw_status(app: &App, buf: &mut Buffer) {
     let max = r.width.saturating_sub(1);
 
     // Left: a passing message, or else the file on screen.
-    let (left, left_style) = match &app.flash {
-        Some(msg) => (msg.clone(), Style::new().fg(ACCENT).bg(PANEL_BG)),
-        None => {
+    let (left, left_style) = match (&app.flash, app.shown_folder()) {
+        (Some(msg), _) => (msg.clone(), Style::new().fg(ACCENT).bg(PANEL_BG)),
+        (None, Some(dir)) => {
+            let tick = if app.is_folder_viewed(dir) {
+                "✓ "
+            } else {
+                ""
+            };
+            let label = format!("{tick}{dir}/");
+            (label, Style::new().fg(PANEL_FG).bg(PANEL_BG))
+        }
+        (None, None) => {
             let label = app.file().map_or_else(String::new, |f| match f.status {
                 FileStatus::Renamed if f.old_path != f.path => {
                     format!("{} → {}", f.old_path, f.path)
@@ -338,7 +352,7 @@ fn draw_status(app: &App, buf: &mut Buffer) {
     let why = app
         .file()
         .and_then(|f| app.conflict_base(&f.path))
-        .filter(|_| app.flash.is_none())
+        .filter(|_| app.flash.is_none() && app.shown_folder().is_none())
         .map(|base| format!("   also changed in {base}: merging would conflict"));
     // Right: the hints, unless the screen is too narrow for them, or a
     // message needs the room for the moment it is shown, or why the file
@@ -608,7 +622,6 @@ fn draw_tree(app: &mut App, buf: &mut Buffer) {
         // is not moving in it.
         let selected = row == pane.sel
             && (app.focused() == Focus::Tree
-                || node.file.is_none()
                 || node
                     .file
                     .is_some_and(|leaf| app.file().is_some_and(|f| f.path == app.leaf_path(leaf))));
@@ -760,6 +773,70 @@ fn draw_headers(app: &App, buf: &mut Buffer) {
                 text(buf, end - w, y, w, &label, conflict_label());
                 break;
             }
+        }
+    }
+}
+
+/// A folder selected in the tree, in place of the editors: what has changed
+/// in it, and what the keys do with it.
+fn draw_folder(app: &App, buf: &mut Buffer, dir: &str) {
+    let g = app.geom;
+    let left = g.tree.right() + 1;
+    let r = Rect::new(left, g.tree.y, g.area.right() - left, g.body_h);
+    let header = Rect::new(r.x, g.toolbar.y + 1, r.width, 1);
+    fill(buf, header, HEADER_BG);
+    let x = r.x + 2;
+    let max = r.right().saturating_sub(1);
+    let path = truncate_left(&format!("{dir}/"), max.saturating_sub(x) as usize);
+    let style = Style::new().fg(PANEL_FG).bg(HEADER_BG);
+    text(buf, x, header.y, max.saturating_sub(x), &path, style);
+
+    let on = |color| Style::new().fg(color).bg(EDITOR_BG);
+    let (kinds, viewed) = app.folder_changes(dir);
+    let all: usize = kinds.iter().map(|(_, n)| n).sum();
+    let mut lines: Vec<Vec<(String, Style)>> = Vec::new();
+    let mut changes = vec![(
+        match all {
+            0 => "No changes".to_string(),
+            1 => "1 changed file: ".to_string(),
+            n => format!("{n} changed files: "),
+        },
+        on(PANEL_FG),
+    )];
+    for (i, (status, n)) in kinds.iter().enumerate() {
+        if i > 0 {
+            changes.push((", ".to_string(), on(PANEL_FG)));
+        }
+        let kind = match (all, kinds.len()) {
+            (1, _) => status.name().to_string(),
+            (_, 1) => format!("all {}", status.name()),
+            _ => format!("{n} {}", status.name()),
+        };
+        changes.push((kind, on(status_color(*status))));
+    }
+    lines.push(changes);
+    let marks = app.branch && all > 0;
+    if marks {
+        let tick = if viewed == all { "✓ " } else { "" };
+        lines.push(vec![
+            (tick.to_string(), on(STATUS_ADDED)),
+            (format!("{viewed} of {all} viewed"), on(PANEL_FG)),
+        ]);
+    }
+    lines.push(Vec::new());
+    let open = app.pane().selected_is_open();
+    let mut hints = format!("Enter  {} the folder", if open { "close" } else { "open" });
+    if marks {
+        hints.push_str(match viewed == all {
+            true => "    v  take the marks off",
+            false => "    v  mark all as viewed",
+        });
+    }
+    lines.push(vec![(hints, on(PANEL_DIM))]);
+    for (y, line) in (r.y + 1..r.bottom()).zip(lines) {
+        let mut x = x;
+        for (s, style) in line {
+            x = text(buf, x, y, max.saturating_sub(x), &s, style);
         }
     }
 }
