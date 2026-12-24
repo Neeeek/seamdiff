@@ -9,6 +9,7 @@ mod git;
 mod herdr;
 mod highlight;
 mod keys;
+mod memory;
 mod model;
 mod picker;
 mod prompt;
@@ -445,12 +446,14 @@ fn open(o: &Opts, cwd: &Path, tx: &Sender<Msg>) -> Result<App> {
     }
     if let Some(f) = o.focus.or_else(herdr::focus) {
         app.focus = f;
+        app.focus_asked = o.focus.is_some();
     }
     if o.files.is_none() {
         app.asked = Some(app::Asked {
             revs: o.revs.clone(),
             staged: o.staged,
         });
+        app.remember_in(herdr::own_state_dir().map(|d| d.join("reviews")));
     }
     if o.fetch {
         app.fetch_on_open = true;
@@ -558,10 +561,17 @@ fn plain_underlines(buf: &mut Buffer) {
 fn ui(screen: &mut Screen, app: &mut App, rx: &Receiver<Msg>) -> Result<()> {
     let (w, h) = screen.size()?;
     app.start(Rect::new(0, 0, w, h));
+    app.resume();
+    // The place is also saved on the way, at most once a second: a pane may
+    // be closed, or its program ended, without a word.
+    let mut save_at: Option<Instant> = None;
     loop {
         screen.frame(|buf| render::draw(app, buf))?;
-        // Wait for input, or for the status message to run out.
-        let msg = match app.flash_until {
+        if save_at.is_none() && app.has_moved() {
+            save_at = Some(Instant::now() + Duration::from_secs(1));
+        }
+        // Wait for input, for the status message to run out, or to save.
+        let msg = match app.flash_until.into_iter().chain(save_at).min() {
             Some(t) => match rx.recv_timeout(t.saturating_duration_since(Instant::now())) {
                 Ok(msg) => Some(msg),
                 Err(RecvTimeoutError::Timeout) => None,
@@ -580,6 +590,10 @@ fn ui(screen: &mut Screen, app: &mut App, rx: &Receiver<Msg>) -> Result<()> {
             }
         }
         app.expire_flash();
+        if app.quit || app.back || save_at.is_some_and(|t| Instant::now() >= t) {
+            app.save_place();
+            save_at = None;
+        }
         if app.quit && screen.hide()? {
             app.quit = false;
         }

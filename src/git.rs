@@ -335,6 +335,12 @@ impl Repo {
         }
     }
 
+    /// The branch checked out, if one is.
+    pub fn current_branch(&self) -> Option<String> {
+        let s = self.git(&["symbolic-ref", "-q", "--short", "HEAD"]).ok()?;
+        Some(s.trim().to_string())
+    }
+
     /// What origin's HEAD points to, such as `origin/main`, if it is set.
     fn origin_head(&self) -> Option<String> {
         let s = self

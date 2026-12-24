@@ -131,12 +131,18 @@ struct Host {
 
 impl Host {
     fn start(dir: &Path, args: &[&str], size: &str) -> Host {
+        Host::start_with(dir, args, size, None)
+    }
+
+    /// With the state folder `state`, not a fresh one.
+    fn start_with(dir: &Path, args: &[&str], size: &str, state: Option<&Path>) -> Host {
         // Most keys here are for the diff.
         let config = root().join("config");
         write(&config, "config.env", "focus=diff\n");
         let mut child = clean(env!("CARGO_BIN_EXE_seamdiff"), &root())
             .current_dir(dir)
             .env("HERDR_PLUGIN_CONFIG_DIR", &config)
+            .envs(state.map(|s| ("XDG_STATE_HOME", s)))
             .arg("embed")
             .args(args)
             .args(["--size", size])
@@ -524,4 +530,43 @@ fn no_repository_is_an_error() {
     assert!(!status.success());
     assert!(out.is_empty(), "{out}");
     insta::assert_snapshot!(err);
+}
+
+/// A review left with `q` opens again where it was, and so does one that is
+/// ended without a word, from a moment before.
+#[test]
+fn opens_where_it_was_left() {
+    let state = root().join("state-of-places");
+    let start = |args: &[&str]| Host::start_with(shop(), args, "120x30", Some(&state));
+    let mut host = start(&[]);
+    assert!(host.frame().contains("1/7 files"));
+    host.key("]");
+    host.frame_where(|f| f.contains("2/7 files"));
+    host.key("q");
+    host.hidden();
+    drop(host);
+
+    let mut host = start(&[]);
+    host.frame_where(|f| f.contains("2/7 files") && f.contains("Back where you left off"));
+    host.key("]");
+    host.frame_where(|f| f.contains("3/7 files"));
+    let places = state.join("seamdiff/reviews");
+    let saved = || {
+        std::fs::read_dir(&places)
+            .unwrap()
+            .filter_map(|e| std::fs::read_to_string(e.unwrap().path()).ok())
+            .any(|t| t.contains("src/cart.ts"))
+    };
+    let deadline = Instant::now() + PATIENCE;
+    while !saved() {
+        assert!(Instant::now() < deadline, "the place is not saved");
+        thread::sleep(Duration::from_millis(20));
+    }
+    host.send(json!([{ "type": "end" }]));
+    host.exit();
+    start(&[]).frame_where(|f| f.contains("3/7 files"));
+
+    // Another comparison has a place of its own.
+    let first = start(&["--staged"]).frame();
+    assert!(!first.contains("Back where"), "{first}");
 }

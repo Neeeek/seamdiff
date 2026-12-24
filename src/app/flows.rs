@@ -829,3 +829,80 @@ fn no_tree_no_focus_on_it() {
     keys(&mut app, "j");
     assert_eq!(app.file().unwrap().path, "b.txt");
 }
+
+/// A review opened again goes back to where it was left: the file, the line
+/// (found by its text when lines came before it) and the focus.
+#[test]
+fn back_where_it_was_left() {
+    let long: String = (0..200).map(|i| format!("line {i}\n")).collect();
+    let dir = repo(&[("a.txt", "a\n"), ("b.txt", &long), ("c.txt", "c\n")]);
+    fs::write(dir.join("a.txt"), "changed\n").unwrap();
+    fs::write(dir.join("b.txt"), long.replace("line 5\n", "line five\n")).unwrap();
+    let state = Temp(dir.with_extension("state"));
+    let open = |focus_asked| {
+        let (mut app, rx) = review(&dir);
+        app.focus_asked = focus_asked;
+        app.remember_in(Some(state.to_path_buf()));
+        app.resume();
+        (app, rx)
+    };
+    let at = |app: &App| (app.file().unwrap().path.clone(), app.top);
+    let first_line = |app: &App| app.view().unwrap().right[app.top as usize].clone();
+
+    // Nothing to go back to at first.
+    let (mut app, _rx) = open(false);
+    assert_eq!((at(&app).0.as_str(), app.flash.is_some()), ("a.txt", false));
+    keys(&mut app, "]");
+    app.scroll(crate::model::Side::Right, 60);
+    app.focus = Focus::Tree;
+    let left = at(&app);
+    assert!(app.has_moved());
+    app.save_place();
+    assert!(!app.has_moved());
+
+    let (app, _rx) = open(false);
+    assert_eq!((at(&app), app.focus), (left.clone(), Focus::Tree));
+    assert!(app.flash.as_deref().unwrap().contains("b.txt"));
+    // The focus asked for wins.
+    assert_eq!(open(true).0.focus, Focus::Diff);
+
+    // Lines came before the place.
+    let line = first_line(&app);
+    let text = fs::read_to_string(dir.join("b.txt")).unwrap();
+    fs::write(dir.join("b.txt"), format!("{}{text}", "new\n".repeat(7))).unwrap();
+    let (mut app, _rx) = open(false);
+    assert_eq!((at(&app).1, first_line(&app)), (left.1 + 7, line));
+
+    // On a difference: `n` goes on from it.
+    keys(&mut app, "[n");
+    assert_eq!(
+        (at(&app).0.as_str(), app.current_block()),
+        ("b.txt", Some(0))
+    );
+    app.save_place();
+    assert_eq!(open(false).0.current_block(), Some(0));
+
+    // Another branch is another review.
+    git(&dir, &["switch", "-q", "-c", "other"]);
+    assert_eq!(at(&open(false).0).0, "a.txt");
+    // One switched to while the review is open is saved as its own.
+    app.reload().unwrap();
+    assert!(app.has_moved());
+    git(&dir, &["switch", "-q", "main"]);
+
+    // The file is no longer among the changes: the first one.
+    git(&dir, &["commit", "-q", "-m", "B", "b.txt"]);
+    let (mut app, _rx) = open(false);
+    assert_eq!((at(&app).0.as_str(), app.flash.is_some()), ("a.txt", false));
+
+    // An unchanged file read from the project tree is gone back to as well.
+    app.show_file("c.txt");
+    app.save_place();
+    let (app, _rx) = open(false);
+    assert_eq!(at(&app).0, "c.txt");
+    assert!(app.shown_project().is_some());
+    fs::remove_file(dir.join("c.txt")).unwrap();
+    git(&dir, &["commit", "-qam", "Rest"]);
+    let (app, _rx) = open(false);
+    assert!(app.file().is_none());
+}

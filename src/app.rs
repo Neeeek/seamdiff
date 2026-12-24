@@ -5,12 +5,14 @@ mod find;
 mod flows;
 mod input;
 mod project;
+mod resume;
 mod search;
 
 use project::Project;
 pub use project::TreeMode;
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
 use std::thread;
@@ -22,6 +24,7 @@ use ratatui::layout::{Position, Rect};
 
 use crate::git::{self, ChangedFile, Content, FileStatus, Repo, Source, Spec};
 use crate::highlight::{self, Highlighted};
+use crate::memory::{Memory, Place};
 use crate::model::{Block, LineMap, Side, compute_blocks};
 use crate::tree::{Tree, TreePane};
 
@@ -356,6 +359,13 @@ pub struct App {
     pub conflicts: Option<Conflicts>,
     /// Opened with `--fetch`: called again, it fetches again.
     pub fetch_on_open: bool,
+    /// Where the focus starts was asked for: it wins over the one remembered.
+    pub focus_asked: bool,
+    /// The folder of what is remembered of reviews, this one's file in it,
+    /// and the place last written there.
+    memory_dir: Option<PathBuf>,
+    memory: Option<Memory>,
+    saved: Option<Place>,
     msgs: Sender<Msg>,
 }
 
@@ -442,6 +452,10 @@ impl App {
             fetch: Fetch::Idle,
             conflicts: None,
             fetch_on_open: false,
+            focus_asked: false,
+            memory_dir: None,
+            memory: None,
+            saved: None,
             msgs,
         };
         if app.changed <= 1 {
@@ -743,6 +757,8 @@ impl App {
             msg = msg.replacen("Reloaded", &format!("Reloaded, {what}"), 1);
         }
         self.say(msg);
+        // Another branch may be checked out by now.
+        self.find_memory();
         Ok(())
     }
 

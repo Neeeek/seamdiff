@@ -91,6 +91,12 @@ pub(crate) fn state_dir() -> Option<PathBuf> {
     Some(dir)
 }
 
+/// SeamDiff's own state folder, the same in herdr, in Claude Code and in a
+/// plain terminal, so that they share what is in it.
+pub(crate) fn own_state_dir() -> Option<PathBuf> {
+    Some(xdg("XDG_STATE_HOME", ".local/state")?.join("seamdiff"))
+}
+
 /// Adds `--fetch` to the arguments of a review when config.env asks for it
 /// (`fetch`), but not to two files (`--files`): first, so that it stays an
 /// option whatever follows a `--`.
