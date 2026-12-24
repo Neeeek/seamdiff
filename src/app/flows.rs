@@ -906,3 +906,116 @@ fn back_where_it_was_left() {
     let (app, _rx) = open(false);
     assert!(app.file().is_none());
 }
+
+/// `v` marks the files of a branch review, one after another; a mark is kept
+/// for the next time and falls once either version changes.
+#[test]
+fn viewed_marks() {
+    let dir = repo(&[
+        ("a.txt", "a\n"),
+        ("b.txt", "b\n"),
+        ("c.txt", "c\n"),
+        ("d", "d\n"),
+    ]);
+    git(&dir, &["switch", "-q", "-c", "work"]);
+    fs::write(dir.join("a.txt"), "changed\n").unwrap();
+    fs::write(dir.join("b.txt"), "changed\n").unwrap();
+    fs::remove_file(dir.join("c.txt")).unwrap();
+    git(&dir, &["commit", "-qam", "Work"]);
+    std::os::unix::fs::symlink("a.txt", dir.join("link")).unwrap();
+    let state = Temp(dir.with_extension("state"));
+    let open = || {
+        let r = Repo::discover(&dir).unwrap();
+        let spec = r.spec(&[], false, true).unwrap();
+        let files = r.changes(&spec).unwrap();
+        let (jobs, _) = channel();
+        let (msgs, _) = channel();
+        let mut app = App::new(1, Some(r), spec, files, false, jobs, msgs);
+        app.branch = true;
+        app.asked = Some(super::Asked {
+            revs: Vec::new(),
+            staged: false,
+        });
+        app.remember_in(Some(state.to_path_buf()));
+        app.start(Rect::new(0, 0, 120, 30));
+        app
+    };
+    let on = |app: &App| app.file().unwrap().path.clone();
+    let viewed = |app: &App| {
+        let mut v: Vec<_> = app.viewed.iter().cloned().collect();
+        v.sort();
+        v.join(" ")
+    };
+
+    let mut app = open();
+    keys(&mut app, "v");
+    assert_eq!(
+        (on(&app).as_str(), viewed(&app).as_str()),
+        ("b.txt", "a.txt")
+    );
+    // The last one goes round to the first without a mark.
+    keys(&mut app, "[v");
+    assert_eq!((on(&app).as_str(), viewed(&app).as_str()), ("a.txt", ""));
+    keys(&mut app, "]]vv");
+    assert_eq!(
+        (on(&app).as_str(), viewed(&app).as_str()),
+        ("a.txt", "c.txt link")
+    );
+    keys(&mut app, "vv");
+    assert_eq!(viewed(&app), "a.txt b.txt c.txt link");
+    assert!(app.flash.as_deref().unwrap().contains("all 4"));
+    let frame = draw(&mut app);
+    assert!(
+        frame.contains("4/4 viewed") && frame.contains("✓ a.txt"),
+        "{frame}"
+    );
+
+    // Kept; a file that changed, or a link that leads elsewhere, is not.
+    assert_eq!(viewed(&open()), "a.txt b.txt c.txt link");
+    fs::write(dir.join("b.txt"), "changed again\n").unwrap();
+    fs::remove_file(dir.join("link")).unwrap();
+    std::os::unix::fs::symlink("d", dir.join("link")).unwrap();
+    app.reload().unwrap();
+    assert_eq!(viewed(&app), "a.txt c.txt");
+    assert!(
+        app.flash
+            .as_deref()
+            .unwrap()
+            .contains("2 viewed files have changed")
+    );
+    let app = open();
+    assert_eq!(viewed(&app), "a.txt c.txt");
+    assert!(
+        app.flash
+            .as_deref()
+            .unwrap()
+            .contains("2 viewed files have changed")
+    );
+
+    // Committing what was viewed changes nothing in it.
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-q", "-m", "More"]);
+    assert_eq!(viewed(&open()), "a.txt c.txt");
+
+    // Written after it was opened: not marked, but shown anew.
+    let mut app = open();
+    keys(&mut app, "]");
+    fs::write(dir.join("b.txt"), "not seen\n").unwrap();
+    keys(&mut app, "v");
+    assert_eq!(
+        (on(&app).as_str(), viewed(&app).as_str()),
+        ("b.txt", "a.txt c.txt")
+    );
+    assert_eq!(app.view().unwrap().right[0], "not seen");
+
+    // The mode alone changes too.
+    let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+    fs::set_permissions(dir.join("a.txt"), mode).unwrap();
+    assert_eq!(viewed(&open()), "c.txt");
+
+    // Only in branch reviews.
+    let (mut app, _rx) = review(&dir);
+    keys(&mut app, "v");
+    assert!(app.flash.as_deref().unwrap().contains("--branch"));
+    assert_eq!(viewed(&app), "");
+}

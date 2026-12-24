@@ -453,7 +453,10 @@ fn open(o: &Opts, cwd: &Path, tx: &Sender<Msg>) -> Result<App> {
             revs: o.revs.clone(),
             staged: o.staged,
         });
-        app.remember_in(herdr::own_state_dir().map(|d| d.join("reviews")));
+        // A frame drawn to a file leaves no trace.
+        if o.snapshot.is_none() {
+            app.remember_in(herdr::own_state_dir().map(|d| d.join("reviews")));
+        }
     }
     if o.fetch {
         app.fetch_on_open = true;

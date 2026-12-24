@@ -11,6 +11,10 @@ impl App {
     pub fn remember_in(&mut self, dir: Option<PathBuf>) {
         self.memory_dir = dir;
         self.find_memory();
+        let changed = self.check_viewed();
+        if changed > 0 {
+            self.say(viewed_changed(changed));
+        }
     }
 
     /// Finds the file of this review: of the repository, the branch checked
@@ -29,7 +33,11 @@ impl App {
         ])
         .to_string();
         if self.memory.as_ref().is_none_or(|m| !m.is_of(&review)) {
-            self.memory = Some(Memory::new(dir, review));
+            let memory = Memory::new(dir, review);
+            if self.branch {
+                self.marks = memory.marks();
+            }
+            self.memory = Some(memory);
             self.saved = None;
         }
     }
@@ -80,7 +88,12 @@ impl App {
         if self.go_to(&p)
             && self.place().map(|now| (now.path, now.top)) != start.map(|s| (s.path, s.top))
         {
-            self.say(format!("Back where you left off: {}", p.path));
+            let mut msg = format!("Back where you left off: {}", p.path);
+            // Said on opening, just before.
+            if let Some(said) = self.flash.take() {
+                msg = format!("{said}. {msg}");
+            }
+            self.say(msg);
         }
         if !self.focus_asked {
             self.focus = p.focus;
@@ -115,5 +128,13 @@ impl App {
             self.nav = None;
         }
         true
+    }
+}
+
+/// Says that `n` files marked as viewed are no longer what they were.
+pub(super) fn viewed_changed(n: usize) -> String {
+    match n {
+        1 => "1 viewed file has changed since".to_string(),
+        n => format!("{n} viewed files have changed since"),
     }
 }

@@ -1,8 +1,9 @@
 //! Everything that talks to git: which files changed and their two versions.
 
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::ffi::OsStringExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -902,6 +903,104 @@ impl Repo {
             Source::File(_) => return None,
         };
         u32::from_str_radix(out.split_whitespace().next()?, 8).ok()
+    }
+
+    /// What tells the two versions of each of `files` compared by `spec` (a
+    /// revision and the working tree): their modes and git's hashes of what
+    /// they hold. A file it cannot tell, such as a submodule, is left out.
+    pub fn versions(&self, spec: &Spec, files: &[&ChangedFile]) -> HashMap<String, String> {
+        let (Source::Rev { rev, .. }, Source::Worktree) = (&spec.left, &spec.right) else {
+            return HashMap::new();
+        };
+        let literal;
+        let mut ls = vec!["ls-tree", "-r", "-z", rev];
+        if let [f] = files {
+            literal = format!(":(literal){}", f.old_path);
+            ls.extend(["--", &literal]);
+        }
+        let Ok(out) = self.git(&ls) else {
+            return HashMap::new();
+        };
+        // `<mode> <type> <hash>\t<path>` each.
+        let left: HashMap<&str, &str> = out
+            .split('\0')
+            .filter_map(|l| l.split_once('\t'))
+            .map(|(id, path)| (path, id))
+            .collect();
+        let regular: Vec<&str> = files
+            .iter()
+            .filter(|f| f.status.has_right())
+            .map(|f| f.path.as_str())
+            .filter(|p| fs::symlink_metadata(self.root.join(os_name(p))).is_ok_and(|m| m.is_file()))
+            .collect();
+        let hashes = self.hash_files(&regular);
+        let version = |f: &ChangedFile| {
+            let l = match f.status.has_left() {
+                true => left.get(f.old_path.as_str())?,
+                false => "-",
+            };
+            if !f.status.has_right() {
+                return Some(format!("{l} -"));
+            }
+            let r = match hashes.get(f.path.as_str()) {
+                Some(hash) => hash.clone(),
+                None => fs::read_link(self.root.join(os_name(&f.path)))
+                    .ok()?
+                    .display()
+                    .to_string(),
+            };
+            let mode = self.mode(&spec.right, &f.path)?;
+            Some(format!("{l} {mode:o} {r}"))
+        };
+        files
+            .iter()
+            .filter_map(|f| Some((f.path.clone(), version(f)?)))
+            .collect()
+    }
+
+    /// git's hashes of what the regular files `paths` of the working tree
+    /// hold, as they are: no filter runs.
+    fn hash_files<'a>(&self, paths: &[&'a str]) -> HashMap<&'a str, String> {
+        let hash = |some: &[&'a str]| -> Option<Vec<String>> {
+            // Absolute, so none reads as an option or as a quoted name.
+            let mut list = Vec::new();
+            for p in some {
+                list.extend(self.root.join(os_name(p)).into_os_string().into_vec());
+                list.push(b'\n');
+            }
+            let mut child = git_cmd(&self.root)
+                .args(["hash-object", "--no-filters", "--stdin-paths"])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .ok()?;
+            let mut stdin = child.stdin.take()?;
+            // Beside the reading: git answers while it is still being asked.
+            let asking = thread::spawn(move || {
+                let _ = stdin.write_all(&list);
+            });
+            let out = child.wait_with_output().ok()?;
+            let _ = asking.join();
+            let found: Vec<String> = String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .map(str::to_string)
+                .collect();
+            (out.status.success() && found.len() == some.len()).then_some(found)
+        };
+        // One git for all of them; one each if some file stops it (it went
+        // meanwhile, or may not be read). A newline in a name ends it there.
+        let (plain, _): (Vec<&str>, Vec<&str>) = paths.iter().partition(|p| !p.contains('\n'));
+        if plain.is_empty() {
+            return HashMap::new();
+        }
+        match hash(&plain) {
+            Some(found) => plain.into_iter().zip(found).collect(),
+            None => plain
+                .into_iter()
+                .filter_map(|p| Some((p, hash(&[p])?.pop()?)))
+                .collect(),
+        }
     }
 
     /// Whether `path` is in the index in several versions, a merge's

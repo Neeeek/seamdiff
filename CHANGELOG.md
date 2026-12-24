@@ -15,6 +15,10 @@ Notable changes to SeamDiff. The format follows
 - A review opens where it was left: the same file, line and focus, in herdr,
   Claude Code or a terminal. Each branch and each comparison (`--branch`,
   `--staged`, revisions) has a place of its own.
+- In a branch review, `v` marks the file on screen as viewed and goes to the
+  next one that is not; `v` on a marked file takes the mark off. Marked files
+  have a `✓` in the tree, and its header counts them. The marks are kept for
+  the next time, and a file that has changed since loses its mark.
 
 ### Changed
 
