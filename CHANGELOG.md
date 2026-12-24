@@ -19,7 +19,8 @@ Notable changes to SeamDiff. The format follows
   next one that is not; `v` on a marked file takes the mark off. Marked files
   have a `✓` in the tree, and its header counts them. The marks are kept for
   the next time, and a file that has changed since loses its mark. With a
-  folder selected in the tree, `v` does so for every changed file in it.
+  folder selected in the tree, `v` does so for every changed file in it. `n`
+  and `N` pass by the viewed files; `]` and `[` do not.
 
 ### Changed
 

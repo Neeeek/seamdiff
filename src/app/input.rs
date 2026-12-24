@@ -202,10 +202,10 @@ impl App {
                 return;
             }
             KeyCode::Char('F') => return self.reload_and_fetch(),
-            KeyCode::Char(']') => return self.step_file(1, false),
-            KeyCode::Char('[') => return self.step_file(-1, false),
-            KeyCode::Right if alt => return self.step_file(1, false),
-            KeyCode::Left if alt => return self.step_file(-1, false),
+            KeyCode::Char(']') => return self.step_file(1),
+            KeyCode::Char('[') => return self.step_file(-1),
+            KeyCode::Right if alt => return self.step_file(1),
+            KeyCode::Left if alt => return self.step_file(-1),
             KeyCode::Char('n') | KeyCode::F(7) if !shift => return self.next_diff(),
             KeyCode::Down if alt || (ctrl && shift) => return self.next_diff(),
             KeyCode::Char('N') | KeyCode::Char('p') => return self.prev_diff(),
@@ -345,9 +345,9 @@ impl App {
                 } else if g.btn_next_diff.contains(p) {
                     self.next_diff();
                 } else if g.btn_prev_file.contains(p) {
-                    self.step_file(-1, false);
+                    self.step_file(-1);
                 } else if g.btn_next_file.contains(p) {
-                    self.step_file(1, false);
+                    self.step_file(1);
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) if self.dragging_scrollbar => {

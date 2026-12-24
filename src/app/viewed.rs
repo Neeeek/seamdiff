@@ -169,6 +169,36 @@ impl App {
         self.say(msg.join(". "));
     }
 
+    /// `n` and `N` past the differences of a file: opens the nearest file
+    /// after it (`dir` > 0), or before it at its last difference, that is
+    /// not viewed; the nearest one when all are.
+    pub(super) fn step_to_not_viewed(&mut self, dir: isize) {
+        let all = self.viewed.len() >= self.changed;
+        let left = |app: &App, dir| -> Vec<usize> {
+            let mut files = app.files_from_here(dir);
+            files.retain(|&i| all || !app.is_viewed(&app.files[i].path));
+            files
+        };
+        if let Some(&idx) = left(self, dir).first() {
+            self.open(idx);
+            if dir < 0 {
+                self.goto_block(self.block_count().saturating_sub(1));
+            }
+            return;
+        }
+        if all || self.viewed.is_empty() {
+            return self.say_no_more(dir);
+        }
+        let (here, there) = match dir > 0 {
+            true => ("below", "above"),
+            false => ("above", "below"),
+        };
+        self.say(match left(self, -dir).len() {
+            0 => "All the other files are viewed".to_string(),
+            n => format!("Nothing left {here}, {n} not viewed {there}"),
+        });
+    }
+
     /// Whether the right side of an opened file is what it holds now.
     fn is_as_on_disk(&self, idx: usize) -> bool {
         let (f, Some(v)) = (&self.files[idx], self.views.get(&idx)) else {
