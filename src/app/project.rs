@@ -113,18 +113,22 @@ impl App {
         if to == TreeMode::Project && !self.load_project() {
             return;
         }
+        let folder = self.shown_folder().map(str::to_string);
         self.mode = to;
         self.show_tree = true;
         self.tree_hidden_for_one = false;
         self.relayout();
         if !self.tree_width_visible() {
-            self.focus = Focus::Diff;
+            self.focus_diff();
             return self.say("The screen is too narrow for the tree");
         }
         if to == TreeMode::Project {
             self.focus = Focus::Tree;
         }
-        self.reveal_current();
+        // The folder on screen stays, where the other tree has it too.
+        if !folder.is_some_and(|dir| self.select_folder(&dir)) {
+            self.reveal_current();
+        }
     }
 
     /// Selects the file on screen in the side panel, opening its folders.

@@ -391,7 +391,10 @@ folder has a `✓` after its name and `v` takes the marks off.
 are viewed; `]` and `[` go through every file.
 
 In the tree, `j` and `k` choose a file, which opens at once, `h` and `l` (or
-`Space`) close and open a folder, and `Enter` goes to the diff.
+`Space`) close and open a folder, and `Enter` goes to the diff. With a folder
+selected, the screen says what has changed in it instead of showing the last
+file; `n` and `]` go into it, `N` and `[` to the file before it, and `Tab`
+back to the last file, where you left it.
 
 `a` switches the tree to every file of the project, as it is in the version
 under review (the working tree, the index or a revision): the files git
