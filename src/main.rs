@@ -18,6 +18,7 @@ mod snapshot;
 mod theme;
 mod tree;
 mod unicode;
+mod wrap;
 
 use std::env;
 use std::io::{self, Write};
@@ -63,6 +64,7 @@ Options:
                       files would conflict with it (in the background; with
                       --branch the local base until it is done)
   -w                  ignore whitespace
+  --wrap              wrap long lines to the width of the editors
   --tab-width <n>     columns a tab takes, 1 to 16 (default 2)
   --focus <where>     where the keys go at first: tree (default) or diff
   --snapshot <file>   render one frame to .svg, .png, .txt or .cells (text and
@@ -83,6 +85,7 @@ struct Opts {
     branch: bool,
     fetch: bool,
     ignore_ws: bool,
+    wrap: bool,
     tab_width: Option<usize>,
     focus: Option<app::Focus>,
     files: Option<(PathBuf, PathBuf)>,
@@ -114,6 +117,7 @@ fn parse(args: Vec<String>) -> Result<Opts> {
             "--branch" => o.branch = true,
             "--fetch" => o.fetch = true,
             "-w" | "--ignore-whitespace" => o.ignore_ws = true,
+            "--wrap" => o.wrap = true,
             "--tab-width" => {
                 let n = value("--tab-width")?;
                 o.tab_width = Some(
@@ -300,6 +304,7 @@ fn embed(args: Vec<String>) -> Result<()> {
             (o.staged, "--staged"),
             (o.branch, "--branch"),
             (o.ignore_ws, "-w"),
+            (o.wrap, "--wrap"),
         ];
         let mut what: Vec<String> = flags
             .iter()
@@ -441,6 +446,7 @@ fn open(o: &Opts, cwd: &Path, tx: &Sender<Msg>) -> Result<App> {
     highlight::spawn(jobs_rx, tx.clone(), move |d| Msg::Highlight(id, d));
     let mut app = App::new(id, repo, spec, files, o.ignore_ws, jobs_tx, tx.clone());
     app.branch = o.branch;
+    app.wrap = o.wrap || herdr::wrap();
     if let Some(n) = o.tab_width.or_else(herdr::tab_width) {
         app.tab_width = n;
     }
@@ -767,6 +773,7 @@ mod tests {
             "--branch --fetch",
             "--files x y",
             "-- -x",
+            "--wrap",
             "--tab-width 1",
             "--focus tree --focus diff",
             "--tab-width 4 --tab-width 16",

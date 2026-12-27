@@ -117,6 +117,11 @@ pub(crate) fn tab_width() -> Option<usize> {
     crate::render::tab_width(&config("tab_width")?)
 }
 
+/// Whether config.env wraps long lines (`wrap`).
+pub(crate) fn wrap() -> bool {
+    config("wrap").is_some_and(|v| truthy(&v))
+}
+
 /// Where config.env puts the focus at first (`focus`), for reviews not told.
 pub(crate) fn focus() -> Option<crate::app::Focus> {
     crate::app::Focus::parse(&config("focus")?)
@@ -158,6 +163,7 @@ mod tests {
         assert_eq!(get("fetch").as_deref(), Some("true"));
         assert_eq!(get("tab_width").as_deref(), Some("4"));
         assert_eq!(get("focus").as_deref(), Some("diff"));
+        assert_eq!(get("wrap").as_deref(), Some("true"));
         assert_eq!(get("scan_depth").as_deref(), Some("2"));
         assert_eq!(
             get("repos").as_deref(),

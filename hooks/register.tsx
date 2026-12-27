@@ -8,6 +8,7 @@ const HELP = `/seamdiff [folder] [options]
   --branch    merge base with origin/main ↔ working tree
   --fetch     fetch the default branch first, say what would conflict
   -w          ignore whitespace
+  --wrap      wrap long lines to the width of the editors
   --tab-width <n>  columns a tab takes, 1 to 16 (default 2)
   --focus <where>  where the keys go at first: tree (default) or diff
 

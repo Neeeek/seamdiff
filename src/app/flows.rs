@@ -907,6 +907,166 @@ fn back_where_it_was_left() {
     assert!(app.file().is_none());
 }
 
+/// A file of long lines, one changed, and as many short ones after it.
+fn long_lines() -> (String, String) {
+    let line = |i: usize| format!("{i} {}\n", "lorem ipsum ".repeat(i % 13));
+    let old: String = (0..150).map(line).collect();
+    let new = old.replace("\n90 lorem", "\n90 dolor");
+    (old, new)
+}
+
+/// The lines on screen on the right side: the number, where the line starts
+/// there, and the row.
+fn numbered(app: &mut App) -> Vec<(usize, usize)> {
+    let nums = app.geom.right_nums;
+    let frame = draw(app);
+    let rows = frame.lines().skip(nums.y as usize).enumerate();
+    rows.take(nums.height as usize)
+        .filter_map(|(y, l)| {
+            let num: String = l
+                .chars()
+                .skip(nums.x as usize)
+                .take(nums.width as usize)
+                .collect();
+            Some((num.trim_matches(['▸', ' ']).parse().ok()?, y))
+        })
+        .collect()
+}
+
+/// Wrapping lines, and other widths once they are, leave the reader where
+/// they were: at the difference, or at the line a third of the way down.
+#[test]
+fn wrapping_stays_in_place() {
+    let (old, new) = long_lines();
+    let dir = repo(&[("a.txt", &old)]);
+    fs::write(dir.join("a.txt"), new).unwrap();
+    let (mut app, _rx) = review(&dir);
+    let a = app.geom.anchor() as usize;
+    let at_anchor = |app: &mut App| {
+        let on = numbered(app);
+        on.iter().rev().find(|(_, y)| *y <= a).unwrap().0
+    };
+    // On the difference, which is line 91.
+    assert_eq!((app.current_block(), at_anchor(&mut app)), (Some(0), 91));
+    let before = app.top;
+    keys(&mut app, "z");
+    assert!(app.top > before);
+    assert!(numbered(&mut app).contains(&(91, a)));
+    assert_eq!(app.current_block(), Some(0));
+    app.handle(Event::Resize(90, 40));
+    let lower = app.geom.anchor() as usize;
+    assert!(numbered(&mut app).contains(&(91, lower)));
+    assert_eq!(app.current_block(), Some(0));
+    app.handle(Event::Resize(120, 30));
+    keys(&mut app, "z");
+    assert_eq!((app.top, app.current_block()), (before, Some(0)));
+
+    // Elsewhere: the same line, whichever way it is laid out.
+    app.scroll(crate::model::Side::Right, -30);
+    let (top, line) = (app.top, at_anchor(&mut app));
+    keys(&mut app, "z");
+    assert_eq!(at_anchor(&mut app), line);
+    keys(&mut app, "z");
+    assert_eq!(app.top, top);
+    // The top stays the top.
+    keys(&mut app, "gz");
+    assert_eq!(app.top, 0);
+
+    // `n` and `N` count from what is on screen, and go to its first row.
+    keys(&mut app, "n");
+    assert!(numbered(&mut app).contains(&(91, a)));
+    keys(&mut app, "GN");
+    assert!(numbered(&mut app).contains(&(91, a)));
+
+    // Nothing is past the edge.
+    keys(&mut app, "l");
+    assert_eq!(app.hscroll, 0);
+    assert!(app.flash.as_deref().unwrap().contains("wrap"));
+}
+
+/// The two sides stay row by row next to each other where the lines are the
+/// same, also where only their spaces are.
+#[test]
+fn wrapped_sides_line_up() {
+    let (old, _) = long_lines();
+    let dir = repo(&[("a.txt", &old)]);
+    let spaced = old.replace("lorem ipsum ", "lorem   ipsum   ");
+    fs::write(dir.join("a.txt"), &spaced).unwrap();
+    let (mut app, _rx) = review(&dir);
+    keys(&mut app, "zw");
+    assert_eq!(app.block_count(), 0);
+    let v = app.view().unwrap();
+    assert!(v.rows_r.len() > v.rows_l.len());
+    for line in 0..150 {
+        use crate::model::Side;
+        let (l, r) = (v.rows_l.first(line), v.rows_r.first(line));
+        assert_eq!(v.map.convert(Side::Left, l as f64), r as f64);
+        assert_eq!(v.map.convert(Side::Right, r as f64), l as f64);
+    }
+}
+
+/// With lines wrapped, a text found far into a line is on screen, its row
+/// marked, and the mark goes with it to another width.
+#[test]
+fn a_line_found_in_a_wrapped_one() {
+    let line = format!("{}needle\n", "\tx".repeat(2000));
+    let dir = repo(&[("a.txt", &line), ("b.txt", "b\n")]);
+    fs::write(dir.join("b.txt"), "changed\n").unwrap();
+    let (mut app, rx) = review(&dir);
+    keys(&mut app, "z/needle⏎");
+    answer(&mut app, &rx);
+    keys(&mut app, "⏎");
+    let found = |app: &mut App| {
+        let frame = draw(app);
+        let row = frame.lines().find(|l| l.contains("needle"));
+        row.is_some_and(|l| l.contains('▸'))
+    };
+    assert!(found(&mut app), "{}", draw(&mut app));
+    assert_eq!(app.hscroll, 0);
+    app.handle(Event::Resize(90, 20));
+    assert!(found(&mut app), "{}", draw(&mut app));
+    keys(&mut app, "k");
+    assert!(app.mark.is_none());
+}
+
+/// A reload, and opening the review again, go to the line that was at the
+/// top, wrapped or not.
+#[test]
+fn wrapped_and_opened_again() {
+    let (old, new) = long_lines();
+    let dir = repo(&[("a.txt", &old)]);
+    fs::write(dir.join("a.txt"), &new).unwrap();
+    let state = Temp(dir.with_extension("state"));
+    let open = |wrap| {
+        let (mut app, _rx) = review(&dir);
+        app.wrap = wrap;
+        app.relayout();
+        app.remember_in(Some(state.to_path_buf()));
+        app.resume();
+        app
+    };
+    let first = |app: &mut App| numbered(app)[0];
+
+    let mut app = open(true);
+    // On the difference first, the top in the middle of a line or not.
+    app.save_place();
+    assert_eq!(open(true).current_block(), Some(0));
+    app.scroll(crate::model::Side::Right, 40);
+    while first(&mut app).1 != 0 {
+        app.scroll(crate::model::Side::Right, 1);
+    }
+    let (line, _) = first(&mut app);
+    app.save_place();
+    assert_eq!(first(&mut open(true)), (line, 0));
+    assert_eq!(first(&mut open(false)), (line, 0));
+
+    // A line before it got longer, and takes more rows.
+    let longer = new.replace("\n3 lorem", &format!("\n3 {}lorem", "x ".repeat(300)));
+    fs::write(dir.join("a.txt"), longer).unwrap();
+    app.reload().unwrap();
+    assert_eq!(first(&mut app), (line, 0));
+}
+
 /// A review of the branch, remembered in `state`.
 fn branch_review(dir: &Path, state: &Path) -> App {
     let repo = Repo::discover(dir).unwrap();

@@ -159,13 +159,17 @@ impl App {
             .unwrap_or_default();
         self.close_overlay();
         self.show_file(&hit.path);
-        self.goto_line(hit.line.saturating_sub(1));
-        // Sideways to the text found, if it is past the right edge.
         let at = crate::render::occurrences(&hit.text, &searched)
             .first()
             .copied();
+        let col = at.map_or(0, |at| {
+            crate::render::column_of(&hit.text, at, self.tab_width)
+        });
+        self.goto_line(hit.line.saturating_sub(1), col);
+        // Sideways to the text found, if it is past the right edge.
         if let Some(at) = at
             && self.mark.is_some()
+            && !self.wrap
         {
             self.show_column(&hit.text, at, searched.chars().count());
         }
@@ -189,21 +193,20 @@ impl App {
         };
     }
 
-    /// Scrolls the right side so that `line` (from 0) is at the anchor, and
-    /// marks it until the view moves.
-    pub fn goto_line(&mut self, line: usize) {
+    /// Scrolls the right side so that `line` (from 0) is at the anchor, or
+    /// the row of it with column `col`, and marks it until the view moves.
+    pub fn goto_line(&mut self, line: usize, col: usize) {
         let side = self.single().unwrap_or(Side::Right);
         let Some(v) = self.view() else { return };
         if line >= v.lines(side).len() {
             return self.say("That line is not shown: the file cannot be shown as text");
         }
-        let a = self.geom.anchor();
-        self.master = side;
-        self.top = (line as isize - a).clamp(0, self.max_top(side));
+        self.put(side, (line, col), self.geom.anchor());
         self.nav = None;
         self.mark = Some(Mark {
             side,
             line,
+            col,
             top: self.top,
         });
     }

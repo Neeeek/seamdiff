@@ -130,6 +130,7 @@ placement=dock     # tab (default), dock, overlay, zoomed or split
 args=-w            # e.g. always ignore whitespace
 tab_width=4        # columns a tab takes, 1 to 16 (default 2)
 focus=diff         # where the keys go at first: tree (default) or diff
+wrap=true          # wrap long lines to the width of the editors
 fetch=true         # fetch origin's default branch first, check for conflicts (below)
 scan_depth=2       # how deep the repository list looks below a folder (0: not at all)
 repos=~/work/shop/api:~/work/shop/web  # or name the repositories yourself
@@ -280,14 +281,14 @@ Then `/seamdiff` reviews the repository Claude was started in, or opens the
 /seamdiff --staged           HEAD ↔ index
 /seamdiff --branch           merge base with origin/main ↔ working tree
 /seamdiff ~/work/shop/api    another folder (in quotes if it has spaces)
-/seamdiff -h                 all of it: --fetch, -w, --tab-width and --focus too
+/seamdiff -h                 all of it: --fetch, -w, --wrap, --tab-width, --focus too
 ```
 
 The first call after an install or an update downloads the release build and
 checks it as the herdr install does. `q` or `Esc` closes the review, and the
 same command opens it again where you left it, with the changes reloaded. It
 keeps one review at a time, until the session ends. With herdr installed,
-`args`, `tab_width`, `focus`, `fetch`, `repos` and `scan_depth` in its
+`args`, `tab_width`, `focus`, `wrap`, `fetch`, `repos` and `scan_depth` in its
 [`config.env`](#in-herdr) count here too.
 
 To update, run `claude plugin update seamdiff@seamdiff` in a shell.
@@ -331,6 +332,7 @@ seamdiff main             # main ↔ working tree
 seamdiff HEAD~3 HEAD      # two revisions (also a..b, a...b)
 seamdiff --files a.txt b.txt
 seamdiff -w               # ignore whitespace
+seamdiff --wrap           # wrap long lines to the width of the editors
 seamdiff --tab-width 4    # columns a tab takes, 1 to 16 (default 2)
 seamdiff --focus diff     # keys go to the diff at first, not to the tree
 seamdiff -C ~/work/api    # the repository at a path
@@ -352,6 +354,7 @@ seamdiff -h               # all of it
 | `s`                        | keyboard drives the other editor        |
 | `f` `Tab`                  | move between the tree and the diff      |
 | `w`                        | ignore whitespace on / off (below)      |
+| `z`                        | wrap long lines / cut them (below)      |
 | `t`                        | show / hide the file tree               |
 | `a`                        | tree of every file / of the changes (below) |
 | `o` `Ctrl+P`               | find a file by name (below)             |
@@ -434,6 +437,11 @@ With whitespace ignored (`w`, or `-w` on the command line), lines that differ
 only in spaces, tabs or indentation count as equal, like `git diff -w`: a
 re-indented block or trailing spaces stop showing up as changes, so the real
 edits in reformatted code stand out. The toolbar says when it is on.
+
+Long lines are cut at the edge of the editor, and `h` and `l` scroll sideways.
+`z` wraps them instead, on both sides: a line goes on in the next rows, between
+words where it can, lined up with its first letter, and has its number once.
+`--wrap`, or `wrap=true` in [`config.env`](#in-herdr), starts with it on.
 
 Inside Claude Code a few keys are [different](#in-claude-code).
 

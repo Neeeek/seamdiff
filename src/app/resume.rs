@@ -46,7 +46,7 @@ impl App {
     fn place(&self) -> Option<Place> {
         let f = self.file()?;
         let lines = self.view()?.lines(self.master);
-        let top = self.top.max(0) as usize;
+        let (top, _) = self.place_of(self.top);
         let telling = |i: &usize| lines[*i].contains(char::is_alphanumeric);
         let line = (top..lines.len()).find(telling).unwrap_or(top);
         Some(Place {
@@ -115,17 +115,21 @@ impl App {
         self.show_file(&p.path);
         self.focus = focus;
         let side = self.single().unwrap_or(p.side);
-        let Some(top) = self.view().map(|v| p.top_in(v.lines(side))) else {
+        let Some(line) = self.view().map(|v| p.top_in(v.lines(side))) else {
             return false;
         };
-        let top = (top as isize).clamp(0, self.max_top(side));
         if let Some(i) = p.block {
             self.goto_block(i);
         }
-        // Still at that difference, unless it is elsewhere by now.
-        if p.block.is_none() || (self.master, self.top) != (side, top) {
-            (self.master, self.top) = (side, top);
-            self.nav = None;
+        let at = (self.master, self.top, self.nav);
+        self.scroll_to(side, (line, 0));
+        // Still at that difference, unless it is elsewhere by now. (The row
+        // may be another one of the line, where it is wrapped.)
+        if p.block.is_some() && at.0 == side {
+            let first = |a: &App, top| a.place_of(top).0;
+            if first(self, at.1) == first(self, self.top) {
+                (self.master, self.top, self.nav) = at;
+            }
         }
         true
     }

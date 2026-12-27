@@ -6,6 +6,11 @@ Notable changes to SeamDiff. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Long lines can be wrapped to the width of the editors: `z` turns it on and
+  off, `--wrap` or `wrap=true` in `config.env` starts with it on.
+
 ## [0.10.0] - 2026-12-24
 
 ### Added

@@ -4,7 +4,7 @@ expression: "frame(shop(), & [], \"? G\", \"100x24\")"
 ---
   ↑  ↓  │  ← 1/7 files →  │ Contents differ               HEAD (d0b375e)  ↔  Working tree   ?  help
  Changes  ╭─ Keys ───────────────────────────────────────────────────────────────────────╮
- ▾ assets │   w                        ignore whitespace on / off                        │
+ ▾ assets │   z                        wrap long lines / cut them                        │
      logo.│   t                        show / hide the file tree                         │
  ▾ docs   │   a                        tree of every file / of the changes               │
      deliv│   ?  F1                    this list (j k to scroll it)                      │

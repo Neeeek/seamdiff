@@ -12,6 +12,7 @@ use crate::highlight::HlSpan;
 use crate::model::{BlockKind, Side, Span};
 use crate::theme::*;
 use crate::unicode;
+use crate::wrap::Row;
 
 mod windows;
 
@@ -25,7 +26,8 @@ pub fn tab_width(s: &str) -> Option<usize> {
     s.trim().parse().ok().filter(|n| (1..=16).contains(n))
 }
 
-const CODE_PAD: u16 = 1;
+/// The column left free before the code.
+pub const CODE_PAD: u16 = 1;
 
 pub fn draw(app: &mut App, buf: &mut Buffer) {
     let area = buf.area;
@@ -421,6 +423,7 @@ const HELP: &[(&str, &str)] = &[
     ("", "View"),
     ("f  Tab", "switch between the tree and the diff"),
     ("w", "ignore whitespace on / off"),
+    ("z", "wrap long lines / cut them"),
     ("t", "show / hide the file tree"),
     ("a", "tree of every file / of the changes"),
     ("?  F1", "this list (j k to scroll it)"),
@@ -1053,6 +1056,7 @@ fn draw_editor(app: &App, buf: &mut Buffer, v: &FileView, side: Side) {
         Side::Right => (g.right_code, g.right_nums),
     };
     let lines = v.lines(side);
+    let rows = v.rows(side);
     let line_block = v.line_block(side);
     let hl = v.highlight(side);
     let top = app.top_of(side);
@@ -1064,11 +1068,11 @@ fn draw_editor(app: &App, buf: &mut Buffer, v: &FileView, side: Side) {
 
     for row in 0..g.body_h {
         let y = code.y + row;
-        let ln = top + row as isize;
-        if ln < 0 || ln as usize >= lines.len() {
+        let at = top + row as isize;
+        let Some((piece, next)) = usize::try_from(at).ok().and_then(|i| rows.get(i)) else {
             continue;
-        }
-        let ln = ln as usize;
+        };
+        let ln = piece.line;
         let bi = line_block[ln];
         let (bg, inline_bg, changed, inline) = if let Some(t) = tint {
             (t, t, false, None)
@@ -1086,14 +1090,21 @@ fn draw_editor(app: &App, buf: &mut Buffer, v: &FileView, side: Side) {
 
         // Line number, padded by one column on both sides.
         fill(buf, Rect::new(nums.x, y, nums.width, 1), bg);
-        // The line a search went to, until the view moves.
-        let marked = app
-            .mark
-            .is_some_and(|m| m.side == side && m.line == ln && app.top_of(side) == m.top);
-        let num = if marked {
-            format!("▸{:>d$} ", ln + 1)
+        // The line a search went to, until the view moves: the row of it
+        // with the text found.
+        let marked = app.mark.is_some_and(|m| {
+            m.side == side && rows.row_of(m.line, m.col) as isize == at && top == m.top
+        });
+        // A line that goes on has its number once.
+        let n = if piece.col == 0 {
+            (ln + 1).to_string()
         } else {
-            format!(" {:>d$} ", ln + 1)
+            String::new()
+        };
+        let num = if marked {
+            format!("▸{n:>d$} ")
+        } else {
+            format!(" {n:>d$} ")
         };
         let fg = if marked {
             ACCENT
@@ -1118,6 +1129,8 @@ fn draw_editor(app: &App, buf: &mut Buffer, v: &FileView, side: Side) {
             code,
             y,
             &lines[ln],
+            piece,
+            next.unwrap_or(usize::MAX),
             spans,
             inline.unwrap_or(&[]),
             bg,
@@ -1158,15 +1171,12 @@ fn draw_insertion_marks(
     body_h: u16,
 ) {
     for b in &v.blocks {
-        let (start, len) = match side {
-            Side::Left => (b.l1, b.l2 - b.l1),
-            Side::Right => (b.r1, b.r2 - b.r1),
-        };
-        if len != 0 {
+        let rows = v.block_rows(b, side);
+        if !rows.is_empty() {
             continue;
         }
         let color = colors(b.kind).marker;
-        let rel = start as isize - top;
+        let rel = rows.start as isize - top;
         if rel < 0 || rel > body_h as isize {
             continue;
         }
@@ -1189,13 +1199,16 @@ fn draw_insertion_marks(
     }
 }
 
-/// One line of code with syntax colors, changed words and tabs expanded.
+/// One row of code with syntax colors, changed words and tabs expanded: the
+/// columns of the line from `piece` to `end`, or the edge.
 #[allow(clippy::too_many_arguments)]
 fn draw_code(
     buf: &mut Buffer,
     area: Rect,
     y: u16,
     line: &str,
+    piece: Row,
+    end: usize,
     hl: &[HlSpan],
     inline: &[Span],
     bg: Color,
@@ -1204,14 +1217,19 @@ fn draw_code(
     tab_width: usize,
 ) {
     fill(buf, Rect::new(area.x, y, area.width, 1), bg);
-    if area.width <= CODE_PAD {
+    let pad = CODE_PAD + piece.indent as u16;
+    if area.width <= pad {
         return;
     }
-    let x0 = area.x + CODE_PAD;
-    let avail = (area.width - CODE_PAD) as usize;
-    let (mut hi, mut ii) = (0, 0);
-    let mut col = 0usize;
-    for (i, g) in line.grapheme_indices(true) {
+    let x0 = area.x + pad;
+    // Only one of the two is not 0.
+    let hscroll = hscroll + piece.col;
+    let avail = ((area.width - pad) as usize).min(end - piece.col);
+    let mut hi = hl.partition_point(|s| s.end <= piece.byte);
+    let mut ii = inline.partition_point(|s| s.end <= piece.byte);
+    let mut col = piece.at;
+    for (i, g) in line[piece.byte..].grapheme_indices(true) {
+        let i = piece.byte + i;
         if col >= hscroll + avail {
             break;
         }
@@ -1311,8 +1329,27 @@ pub fn files(n: usize) -> String {
     }
 }
 
+/// The columns a character takes at column `col` of a line: tabs, hidden and
+/// wide characters counted as `draw_code` draws them.
+pub fn columns(g: &str, col: usize, tab_width: usize) -> usize {
+    if g == "\t" {
+        tab_width - col % tab_width
+    } else if g.chars().any(char::is_control) {
+        1
+    } else if unicode::hides_something(g) {
+        g.chars()
+            .map(|c| match unicode::invisible_name(c) {
+                Some(name) => name.len(),
+                None => UnicodeWidthChar::width(c).unwrap_or(0),
+            })
+            .sum()
+    } else {
+        width(g)
+    }
+}
+
 /// The column, in a line of code as drawn, at which its character `at`
-/// starts: tabs, hidden and wide characters counted as `draw_code` does.
+/// starts.
 pub fn column_of(line: &str, at: usize, tab_width: usize) -> usize {
     let mut col = 0;
     let mut chars = 0;
@@ -1321,20 +1358,7 @@ pub fn column_of(line: &str, at: usize, tab_width: usize) -> usize {
             break;
         }
         chars += g.chars().count();
-        col += if g == "\t" {
-            tab_width - col % tab_width
-        } else if g.chars().any(char::is_control) {
-            1
-        } else if unicode::hides_something(g) {
-            g.chars()
-                .map(|c| match unicode::invisible_name(c) {
-                    Some(name) => name.len(),
-                    None => UnicodeWidthChar::width(c).unwrap_or(0),
-                })
-                .sum()
-        } else {
-            width(g)
-        };
+        col += columns(g, col, tab_width);
     }
     col
 }
@@ -1378,10 +1402,12 @@ fn draw_connector(app: &App, buf: &mut Buffer, v: &FileView) {
     let h = r.height as f64;
     let w = r.width as usize;
     for b in &v.blocks {
-        let a1 = (b.l1 as isize - top_l) as f64;
-        let a2 = (b.l2 as isize - top_l) as f64;
-        let b1 = (b.r1 as isize - top_r) as f64;
-        let b2 = (b.r2 as isize - top_r) as f64;
+        let left = v.block_rows(b, Side::Left);
+        let right = v.block_rows(b, Side::Right);
+        let a1 = (left.start as isize - top_l) as f64;
+        let a2 = (left.end as isize - top_l) as f64;
+        let b1 = (right.start as isize - top_r) as f64;
+        let b2 = (right.end as isize - top_r) as f64;
         if (a2 < 0.0 && b2 < 0.0) || (a1 > h && b1 > h) {
             continue;
         }
@@ -1419,12 +1445,8 @@ fn draw_scrollbar(app: &App, buf: &mut Buffer, v: &FileView) {
     if r.width == 0 || r.height == 0 {
         return;
     }
-    let side = if v.left.len() > v.right.len() {
-        Side::Left
-    } else {
-        Side::Right
-    };
-    let n = v.lines(side).len().max(1) as f64;
+    let side = app.longer_side();
+    let n = v.rows(side).len().max(1) as f64;
     let h = r.height as f64;
     let top = app.top_of(side) as f64;
     let thumb_a = (top / n * h).floor() as i64;
@@ -1438,12 +1460,9 @@ fn draw_scrollbar(app: &App, buf: &mut Buffer, v: &FileView) {
     let mut ranks = vec![0; r.height as usize];
     // A file shown alone is one change from end to end: no marks.
     for b in v.blocks.iter().filter(|_| app.single().is_none()) {
-        let (s, e) = match side {
-            Side::Left => (b.l1, b.l2),
-            Side::Right => (b.r1, b.r2),
-        };
-        let ra = ((s as f64 / n) * h).floor() as usize;
-        let rb = (((e as f64 / n) * h).ceil() as usize).max(ra + 1);
+        let rows = v.block_rows(b, side);
+        let ra = ((rows.start as f64 / n) * h).floor() as usize;
+        let rb = (((rows.end as f64 / n) * h).ceil() as usize).max(ra + 1);
         for row in ra..rb.min(r.height as usize) {
             if rank(b.kind) > ranks[row] {
                 ranks[row] = rank(b.kind);
