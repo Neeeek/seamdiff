@@ -6,6 +6,8 @@ Notable changes to SeamDiff. The format follows
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-27
+
 ### Added
 
 - Long lines can be wrapped to the width of the editors: `z` turns it on and
@@ -323,7 +325,8 @@ First public release.
   characters, size limits, no `core.fsmonitor`, and a check that a reused pane
   still runs the viewer.
 
-[Unreleased]: https://github.com/Neeeek/seamdiff/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/Neeeek/seamdiff/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/Neeeek/seamdiff/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/Neeeek/seamdiff/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/Neeeek/seamdiff/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/Neeeek/seamdiff/compare/v0.8.1...v0.9.0
