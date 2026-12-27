@@ -76,6 +76,9 @@ shot!(cart_next_change_twice, [], "] ] n n");
 shot!(cart_ignore_whitespace, [], "] ] w");
 shot!(cart_scroll_sideways, [], "] ] l l");
 shot!(cart_narrow, [], "] ]", "80x24");
+// Long lines wrapped: a changed file and a new one, alone.
+shot!(wrap_cart, [], "] ] z", "100x30");
+shot!(wrap_new_file, [], "] ] ] ] z", "60x16");
 
 // Options and panels.
 shot!(prev_change_wraps, [], "N");
@@ -582,4 +585,42 @@ fn focus_at_first() {
 #[test]
 fn tree_focus_at_first() {
     insta::assert_snapshot!(frame_with(shop(), &[], "", "160x40", &[]));
+}
+
+/// Long lines wrap with `--wrap` or `wrap` in config.env, as with `z`.
+#[test]
+fn wrap_asked_for() {
+    let dir = root().join("wrap");
+    write(&dir, "a.txt", "");
+    write(&dir, "b.txt", format!("{}zebra\n", "word ".repeat(40)));
+    write(&dir, "on/config.env", "wrap=true\n");
+    write(&dir, "off/config.env", "wrap=false\n");
+    let wraps = |args: &[&str], keys: &str, config: Option<&str>| {
+        let args = [&["--files", "a.txt", "b.txt"], args].concat();
+        let config = config.map(|c| dir.join(c).display().to_string());
+        let env: Vec<_> = config
+            .iter()
+            .map(|c| ("HERDR_PLUGIN_CONFIG_DIR", c.as_str()))
+            .collect();
+        frame_with(&dir, &args, keys, "100x20", &env).contains("zebra")
+    };
+    assert!(!wraps(&[], "", None));
+    assert!(wraps(&[], "z", None));
+    assert!(wraps(&["--wrap"], "", None));
+    assert!(wraps(&[], "", Some("on")));
+    assert!(!wraps(&[], "z", Some("on")));
+    assert!(!wraps(&[], "", Some("off")));
+}
+
+/// Two files read again are still at the difference they were at.
+#[test]
+fn two_files_reloaded_in_place() {
+    let dir = root().join("two-reloaded");
+    let old: String = (0..60).map(|i| format!("line {i}\n")).collect();
+    write(&dir, "a.txt", &old);
+    write(&dir, "b.txt", old.replace("line 40\n", "changed\n"));
+    for keys in ["r", "z r"] {
+        let frame = frame_with(&dir, &["--files", "a.txt", "b.txt"], keys, "100x20", &[]);
+        assert!(frame.contains("Difference 1 of 1"), "{keys}: {frame}");
+    }
 }

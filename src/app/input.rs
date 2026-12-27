@@ -195,6 +195,7 @@ impl App {
             KeyCode::Char('p') if ctrl => return self.open_finder(),
             KeyCode::Char('/') if !ctrl => return self.open_search(),
             KeyCode::Char('w' | 'W') => return self.set_ignore_ws(!self.ignore_ws),
+            KeyCode::Char('z' | 'Z') if !ctrl => return self.toggle_wrap(),
             KeyCode::Char('r') => {
                 if let Err(e) = self.reload() {
                     self.say(e.to_string());
@@ -249,6 +250,9 @@ impl App {
             KeyCode::PageUp => self.scroll(side, -self.page()),
             KeyCode::Char('g') | KeyCode::Home => self.scroll_to_end(false),
             KeyCode::Char('G') | KeyCode::End => self.scroll_to_end(true),
+            KeyCode::Char('h' | 'l') | KeyCode::Left | KeyCode::Right if self.wrap => {
+                self.say("Long lines wrap: nothing to scroll sideways, z cuts them")
+            }
             KeyCode::Char('h') | KeyCode::Left => self.hscroll_by(-4),
             KeyCode::Char('l') | KeyCode::Right => self.hscroll_by(4),
             KeyCode::Char('0') => self.hscroll = 0,
@@ -369,15 +373,11 @@ impl App {
         if sb.height == 0 {
             return;
         }
-        let side = if self.n_lines(Side::Left) > self.n_lines(Side::Right) {
-            Side::Left
-        } else {
-            Side::Right
-        };
+        let side = self.longer_side();
         let frac = (y.saturating_sub(sb.y)) as f64 / sb.height as f64;
-        let line = (frac * self.n_lines(side) as f64) as isize;
+        let row = (frac * self.n_rows(side) as f64) as isize;
         self.master = side;
-        self.top = (line - self.geom.body_h as isize / 2).clamp(0, self.max_top(side));
+        self.top = (row - self.geom.body_h as isize / 2).clamp(0, self.max_top(side));
     }
 }
 

@@ -1,0 +1,44 @@
+---
+source: tests/snapshots.rs
+expression: "frame(shop(), & [], \"] ] ] ] z\", \"60x16\")"
+---
+  ↑  ↓  │  ← 5/7 files →  │ Difference 1 of 1
+▎ NEW FILE   src/discount.ts           only in Working tree
+   1  export function discount(sum: number, member:
+      boolean): number {
+   2    return member ? sum * 0.95 : sum;
+   3  }
+
+
+
+
+
+
+
+
+
+ Long lines wrap
+--- backgrounds
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+bccccccccccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde
+ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde
+ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde
+ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde
+fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe
+fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe
+fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe
+fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe
+fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe
+fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe
+fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe
+fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe
+fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+--- legend
+a #2b2d30
+b #26282c
+c #73bd79
+d #232d26
+e #3d3f43
+f #1e1f22

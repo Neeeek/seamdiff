@@ -22,6 +22,7 @@ expression: "frame(shop(), & [], \"?\", \"120x30\")"
                     │ View                                                                         │
                     │   f  Tab                   switch between the tree and the diff              │
                     │   w                        ignore whitespace on / off                        │
+                    │   z                        wrap long lines / cut them                        │
                     │   t                        show / hide the file tree                         │
                     │   a                        tree of every file / of the changes               │
                     │   ?  F1                    this list (j k to scroll it)                      │
@@ -29,7 +30,6 @@ expression: "frame(shop(), & [], \"?\", \"120x30\")"
                     │   o  Ctrl+P                find a file by name                               │
                     │   /                        search the text of every file                     │
                     │   Enter  ↑ ↓               open what is selected, move in the list           │
-                    │   Ctrl+W  Ctrl+U           erase a word, the whole query                     │
                     ╰────────────────────────────────────────────────────────────────── ↓ more: j ─╯
  assets/logo.bin                          n/N change   ]/[ file   a all files   o find   / search   ? all keys   q quit
 --- backgrounds

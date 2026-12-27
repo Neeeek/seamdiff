@@ -9,12 +9,14 @@ mod project;
 mod resume;
 mod search;
 mod viewed;
+mod wrapping;
 
 use folder::is_in;
 use project::Project;
 pub use project::TreeMode;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
@@ -30,6 +32,7 @@ use crate::highlight::{self, Highlighted};
 use crate::memory::{Memory, Place};
 use crate::model::{Block, LineMap, Side, compute_blocks};
 use crate::tree::{Tree, TreePane, tree_order};
+use crate::wrap::Rows;
 
 pub const NO_BLOCK: u32 = u32::MAX;
 
@@ -99,6 +102,12 @@ pub struct FileView {
     /// Block index per line, or NO_BLOCK.
     pub line_block_l: Vec<u32>,
     pub line_block_r: Vec<u32>,
+    /// The rows the lines of each side take on screen.
+    pub rows_l: Rows,
+    pub rows_r: Rows,
+    /// The columns and the tab width the lines are wrapped to, if they are.
+    wrapped_to: Option<(usize, usize)>,
+    /// From the rows of one side to those of the other.
     pub map: LineMap,
     pub hl_l: Option<Highlighted>,
     pub hl_r: Option<Highlighted>,
@@ -127,6 +136,22 @@ impl FileView {
         }
     }
 
+    pub fn rows(&self, side: Side) -> &Rows {
+        match side {
+            Side::Left => &self.rows_l,
+            Side::Right => &self.rows_r,
+        }
+    }
+
+    /// The rows a difference covers on one side.
+    pub fn block_rows(&self, b: &Block, side: Side) -> Range<usize> {
+        let (start, end) = match side {
+            Side::Left => (b.l1, b.l2),
+            Side::Right => (b.r1, b.r2),
+        };
+        self.rows(side).first(start)..self.rows(side).first(end)
+    }
+
     pub fn highlight(&self, side: Side) -> Option<&Highlighted> {
         match side {
             Side::Left => self.hl_l.as_ref(),
@@ -147,7 +172,7 @@ impl FileView {
             self.line_block_l[b.l1..b.l2].fill(i as u32);
             self.line_block_r[b.r1..b.r2].fill(i as u32);
         }
-        self.map = LineMap::new(&self.blocks, self.left.len(), self.right.len());
+        self.map = LineMap::new(&self.blocks, &self.rows_l, &self.rows_r);
         self.ignore_ws = ignore_ws;
     }
 }
@@ -169,6 +194,8 @@ pub enum Overlay {
 pub struct Mark {
     pub side: Side,
     pub line: usize,
+    /// The column of the text found, which tells the row of a wrapped line.
+    pub col: usize,
     pub top: isize,
 }
 
@@ -332,6 +359,8 @@ pub struct App {
     pub kb_side: Side,
     pub show_tree: bool,
     pub ignore_ws: bool,
+    /// Long lines wrap, and do not go on past the edge.
+    pub wrap: bool,
     /// Columns from one tab stop to the next.
     pub tab_width: usize,
     /// The difference reached with next / previous, while the view stays put.
@@ -455,6 +484,7 @@ impl App {
             kb_side: Side::Right,
             show_tree: true,
             ignore_ws,
+            wrap: false,
             tab_width: crate::render::TAB_WIDTH,
             nav: None,
             flash: None,
@@ -500,6 +530,7 @@ impl App {
     pub fn set_area(&mut self, area: Rect) {
         let nums = self.nums_width();
         self.geom = Geometry::compute(area, self.show_tree, nums, self.single());
+        self.fit_lines();
     }
 
     /// The only side of a new file (right) or a deleted one (left): there is
@@ -585,6 +616,9 @@ impl App {
             });
         }
         let mut v = FileView {
+            rows_l: Rows::per_line(left.len()),
+            rows_r: Rows::per_line(right.len()),
+            wrapped_to: None,
             left: Arc::new(left),
             right: Arc::new(right),
             left_note,
@@ -665,11 +699,11 @@ impl App {
         self.current = Some(idx);
         self.mark = None;
         self.reveal_current();
-        self.relayout();
         self.hscroll = 0;
         self.master = self.single().unwrap_or(Side::Right);
         self.top = 0;
         self.nav = None;
+        self.relayout();
         if self.view().is_some_and(|v| !v.blocks.is_empty()) {
             self.goto_block(0);
         }
@@ -678,14 +712,16 @@ impl App {
     pub fn reload(&mut self) -> Result<()> {
         let Some(repo) = &self.repo else {
             // Two files: read them again.
-            let (master, top) = (self.master, self.top);
+            let (master, top) = (self.master, self.place_of(self.top));
             self.generation += 1;
             self.views.clear();
             self.current = None;
             if let Some(&first) = self.changes.tree.order.first() {
                 self.open(first);
-                self.master = master;
-                self.top = top.clamp(0, self.max_top(master));
+                // Still at the first difference, if the place is its.
+                let nav = self.nav;
+                self.scroll_to(master, top);
+                self.nav = nav;
             }
             self.say("Reloaded the two files");
             return Ok(());
@@ -710,7 +746,7 @@ impl App {
             .collect();
         let keep = self.file().map(|f| f.path.clone());
         let folder = self.shown_folder().map(str::to_string);
-        let (master, top) = (self.master, self.top);
+        let (master, top) = (self.master, self.place_of(self.top));
         self.generation += 1;
         self.views.clear();
         self.recent_plain.clear();
@@ -737,9 +773,7 @@ impl App {
         if let Some(p) = &kept {
             self.open_path(p);
             // Stay where the reader was.
-            self.master = master;
-            self.top = top.clamp(0, self.max_top(master));
-            self.nav = None;
+            self.scroll_to(master, top);
         } else if let Some(&first) = self.changes.tree.order.first() {
             self.open(first);
         }
@@ -958,18 +992,18 @@ impl App {
     // Scrolling
     // ------------------------------------------------------------------
 
-    fn n_lines(&self, side: Side) -> usize {
-        self.view().map_or(0, |v| v.lines(side).len())
+    fn n_rows(&self, side: Side) -> usize {
+        self.view().map_or(0, |v| v.rows(side).len())
     }
 
-    /// The last line can scroll up to two thirds of the screen.
+    /// The last row can scroll up to two thirds of the screen.
     pub fn max_top(&self, side: Side) -> isize {
         let h = self.geom.body_h as isize;
-        (self.n_lines(side) as isize + h / 3 - h).max(0)
+        (self.n_rows(side) as isize + h / 3 - h).max(0)
     }
 
-    /// First visible line of a side. The follower is placed so that the
-    /// line one third down the screen corresponds to the master's.
+    /// First visible row of a side. The follower is placed so that the
+    /// row one third down the screen corresponds to the master's.
     pub fn top_of(&self, side: Side) -> isize {
         if side == self.master {
             return self.top;
@@ -1026,16 +1060,24 @@ impl App {
     }
 
     pub fn scroll_to_end(&mut self, end: bool) {
-        let side = if self.n_lines(Side::Left) > self.n_lines(Side::Right) {
-            Side::Left
-        } else {
-            Side::Right
-        };
+        let side = self.longer_side();
         self.master = side;
         self.top = if end { self.max_top(side) } else { 0 };
     }
 
+    /// The side with more rows, which the scrollbar stands for.
+    pub fn longer_side(&self) -> Side {
+        if self.n_rows(Side::Left) > self.n_rows(Side::Right) {
+            Side::Left
+        } else {
+            Side::Right
+        }
+    }
+
     pub fn hscroll_by(&mut self, delta: isize) {
+        if self.wrap {
+            return;
+        }
         self.hscroll = (self.hscroll as isize + delta).max(0) as usize;
     }
 
@@ -1054,28 +1096,37 @@ impl App {
     }
 
     pub fn goto_block(&mut self, i: usize) {
-        let Some(b) = self.view().and_then(|v| v.blocks.get(i)).cloned() else {
-            return;
-        };
+        let Some(v) = self.view() else { return };
+        let Some(b) = v.blocks.get(i) else { return };
         let a = self.geom.anchor();
-        let (side, line) = if b.r1 == b.r2 {
-            (Side::Left, b.l1)
+        let side = if b.r1 == b.r2 {
+            Side::Left
         } else {
-            (Side::Right, b.r1)
+            Side::Right
         };
+        let row = v.block_rows(b, side).start;
         self.master = side;
-        self.top = (line as isize - a).clamp(0, self.max_top(side));
+        self.top = (row as isize - a).clamp(0, self.max_top(side));
         self.nav = Some((i, self.master, self.top));
     }
 
-    /// Right-side line the next / previous search starts from.
-    fn reference_line(&self) -> isize {
+    /// Right-side row the next / previous search starts from.
+    fn reference_row(&self) -> isize {
         let t = self.top_of(Side::Right);
         if t == 0 && self.top_of(Side::Left) == 0 {
             -1
         } else {
             t + self.geom.anchor()
         }
+    }
+
+    /// The right-side row each difference starts at.
+    fn right_rows(&self) -> Vec<isize> {
+        let Some(v) = self.view() else {
+            return Vec::new();
+        };
+        let row = |b| v.block_rows(b, Side::Right).start as isize;
+        v.blocks.iter().map(row).collect()
     }
 
     pub fn next_diff(&mut self) {
@@ -1085,9 +1136,8 @@ impl App {
         let next = match self.current_block() {
             Some(i) => Some(i + 1),
             None => {
-                let r = self.reference_line();
-                self.view()
-                    .and_then(|v| v.blocks.iter().position(|b| b.r1 as isize > r))
+                let r = self.reference_row();
+                self.right_rows().iter().position(|&row| row > r)
             }
         };
         match next {
@@ -1103,9 +1153,8 @@ impl App {
         let prev = match self.current_block() {
             Some(i) => i.checked_sub(1),
             None => {
-                let r = self.reference_line();
-                self.view()
-                    .and_then(|v| v.blocks.iter().rposition(|b| (b.r1 as isize) < r))
+                let r = self.reference_row();
+                self.right_rows().iter().rposition(|&row| row < r)
             }
         };
         match prev {
@@ -1339,18 +1388,25 @@ mod tests {
         assert_eq!(g.right_code.right(), g.scrollbar.x);
     }
 
-    /// Scrolling one side a line at a time shows every line of both: where
-    /// the other side has lines this one lacks, it does not jump past them.
+    /// Scrolling one side a row at a time shows every row of both: where the
+    /// other side has lines this one lacks, it does not jump past them, long
+    /// lines wrapped or not.
     #[test]
-    fn scrolling_shows_every_line() {
+    fn scrolling_shows_every_row() {
         // Left: 200 lines, of which 56..152 are gone on the right; and a
         // block of 30 lines on the right where the left has 3.
-        let left: Vec<String> = (0..200).map(|i| format!("l{i}")).collect();
+        let long = |i: usize| "word ".repeat(i * 7 % 40);
+        let left: Vec<String> = (0..200).map(|i| format!("l{i} {}", long(i))).collect();
         let mut right: Vec<String> = left[..56].to_vec();
         right.extend(left[152..170].iter().cloned());
-        right.extend((0..30).map(|i| format!("new{i}")));
+        right.extend((0..30).map(|i| format!("new{i} {}", long(i + 3))));
         right.extend(left[173..].iter().cloned());
-        for side in [Side::Left, Side::Right] {
+        for (side, wrap) in [
+            (Side::Left, false),
+            (Side::Right, false),
+            (Side::Left, true),
+            (Side::Right, true),
+        ] {
             let (jobs, _) = std::sync::mpsc::channel();
             let (msgs, _) = std::sync::mpsc::channel();
             let spec = Spec {
@@ -1368,7 +1424,10 @@ mod tests {
                 blocks: Vec::new(),
                 line_block_l: Vec::new(),
                 line_block_r: Vec::new(),
-                map: LineMap::new(&[], 0, 0),
+                rows_l: Rows::per_line(left.len()),
+                rows_r: Rows::per_line(right.len()),
+                wrapped_to: None,
+                map: LineMap::default(),
                 hl_l: None,
                 hl_r: None,
                 hl_pending: 0,
@@ -1379,10 +1438,13 @@ mod tests {
             v.rebuild(false);
             app.views.insert(0, v);
             app.current = Some(0);
-            app.geom = Geometry::compute(Rect::new(0, 0, 160, 30), false, 4, None);
+            app.wrap = wrap;
+            app.set_area(Rect::new(0, 0, 160, 30));
+            assert_eq!(app.n_rows(Side::Left) > left.len(), wrap);
+            let steps = app.n_rows(Side::Left) + app.n_rows(Side::Right);
             let tops = |a: &App| (a.top_of(Side::Left), a.top_of(Side::Right));
             let mut seen = tops(&app);
-            for _ in 0..400 {
+            for _ in 0..steps {
                 app.scroll(side, 1);
                 let now = tops(&app);
                 assert!(
@@ -1392,7 +1454,7 @@ mod tests {
                 seen = now;
             }
             assert_eq!(seen, (app.max_top(Side::Left), app.max_top(Side::Right)));
-            for _ in 0..400 {
+            for _ in 0..steps {
                 app.scroll(side, -1);
                 let now = tops(&app);
                 assert!((now.0 - seen.0).abs() <= 1 && (now.1 - seen.1).abs() <= 1);

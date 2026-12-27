@@ -2,8 +2,11 @@
 //! the mapping between the two sides used to scroll them together.
 
 use std::hash::Hash;
+use std::ops::Range;
 
 use imara_diff::{Algorithm, Diff, InternedInput};
+
+use crate::wrap::Rows;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BlockKind {
@@ -281,8 +284,9 @@ struct Segment {
 }
 
 /// Splits both files into aligned segments (unchanged runs and blocks) and
-/// converts a fractional line position from one side to the other:
-/// unchanged lines map one to one, lines inside a block proportionally.
+/// converts a fractional position, in rows of the screen, from one side to
+/// the other: unchanged lines map one to one, those inside a block
+/// proportionally.
 #[derive(Clone, Debug, Default)]
 pub struct LineMap {
     segs: Vec<Segment>,
@@ -291,36 +295,52 @@ pub struct LineMap {
 }
 
 impl LineMap {
-    pub fn new(blocks: &[Block], n_l: usize, n_r: usize) -> LineMap {
-        let mut segs = Vec::with_capacity(blocks.len() * 2 + 1);
+    pub fn new(blocks: &[Block], left: &Rows, right: &Rows) -> LineMap {
+        let mut map = LineMap::default();
         let (mut l, mut r) = (0, 0);
         for b in blocks {
-            if b.l1 > l || b.r1 > r {
-                segs.push(Segment {
-                    l,
-                    l_len: b.l1 - l,
-                    r,
-                    r_len: b.r1 - r,
-                });
+            map.add_equal(left, right, l..b.l1, r..b.r1);
+            map.add(
+                left.first(b.l2) - left.first(b.l1),
+                right.first(b.r2) - right.first(b.r1),
+            );
+            (l, r) = (b.l2, b.r2);
+        }
+        map.add_equal(left, right, l..left.lines(), r..right.lines());
+        map
+    }
+
+    /// Unchanged lines, one by one: wrapped, two that differ in whitespace
+    /// alone may take more rows on one side.
+    fn add_equal(&mut self, left: &Rows, right: &Rows, l: Range<usize>, r: Range<usize>) {
+        let both = l.len().min(r.len());
+        for i in 0..both {
+            self.add(left.taken(l.start + i), right.taken(r.start + i));
+        }
+        // Where the two are not compared, one may have more.
+        self.add(
+            left.first(l.end) - left.first(l.start + both),
+            right.first(r.end) - right.first(r.start + both),
+        );
+    }
+
+    fn add(&mut self, l_len: usize, r_len: usize) {
+        match self.segs.last_mut() {
+            _ if l_len == 0 && r_len == 0 => {}
+            // Row by row, as before: one segment does for both.
+            Some(s) if l_len == r_len && s.l_len == s.r_len => {
+                s.l_len += l_len;
+                s.r_len += r_len;
             }
-            segs.push(Segment {
-                l: b.l1,
-                l_len: b.l2 - b.l1,
-                r: b.r1,
-                r_len: b.r2 - b.r1,
-            });
-            l = b.l2;
-            r = b.r2;
+            _ => self.segs.push(Segment {
+                l: self.n_l,
+                l_len,
+                r: self.n_r,
+                r_len,
+            }),
         }
-        if l < n_l || r < n_r {
-            segs.push(Segment {
-                l,
-                l_len: n_l.saturating_sub(l),
-                r,
-                r_len: n_r.saturating_sub(r),
-            });
-        }
-        LineMap { segs, n_l, n_r }
+        self.n_l += l_len;
+        self.n_r += r_len;
     }
 
     pub fn convert(&self, from: Side, pos: f64) -> f64 {
@@ -418,7 +438,7 @@ mod tests {
             inline_l: vec![],
             inline_r: vec![],
         }];
-        let m = LineMap::new(&blocks, 10, 18);
+        let m = LineMap::new(&blocks, &Rows::per_line(10), &Rows::per_line(18));
         assert_eq!(m.convert(Side::Left, 1.5), 1.5);
         assert_eq!(m.convert(Side::Left, 4.0), 8.0);
         assert_eq!(m.convert(Side::Left, 6.5), 14.5);
@@ -435,7 +455,7 @@ mod tests {
             inline_l: vec![],
             inline_r: vec![],
         }];
-        let m = LineMap::new(&blocks, 5, 9);
+        let m = LineMap::new(&blocks, &Rows::per_line(5), &Rows::per_line(9));
         assert_eq!(m.convert(Side::Left, 1.5), 1.5);
         assert_eq!(m.convert(Side::Left, 2.5), 6.5);
         assert_eq!(m.convert(Side::Right, 4.0), 2.0);

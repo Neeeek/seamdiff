@@ -1,0 +1,74 @@
+---
+source: tests/snapshots.rs
+expression: "frame(shop(), & [], \"] ] z\", \"100x30\")"
+---
+  ↑  ↓  │  ← 3/7 files →  │ Difference 1 of 5             HEAD (d0b375e)  ↔  Working tree   ?  help
+ Changes  7 files       │ HEAD (d0b375e)  src/cart.ts           ▎Working tree
+ ▾ assets               │ import { items } from           1        1  import { items } from
+     logo.bin           │ "./catalog";                                "./catalog";
+ ▾ docs                 │ import { coupon } from          2        2  import { coupon } from
+     delivery.md        │ "./coupon";                                 "./coupon";                  ▐
+ ▾ src                  │                                 3 ▇▃     3  import { discount } from     ▐
+     cart.ts            │ export interface Line {         4   ▅▁      "./discount";
+     catalog.ts         │   id: number;                   5 ▇▃     4                               ▐
+     discount.ts        │   count: number;                6   ▅▁   5  export interface Line {      ▐
+     legacy.ts          │ }                               7 ▇▃     6      id: number;
+     validate.ts        │                                 8   ▅▁   7      count: number;           ▐
+                        │ export function total(lines:    9 ▇▃     8  }                            ▐
+                        │ Line[]): number {                   ▅▁   9                               ▐
+                        │   let sum = 0;                 10 ▇     10  export function total(lines: ▐
+                        │   for (const line of lines) {  11           Line[], member: boolean):    ▐
+                        │     const item =               12 ▇  ▁      number {                     ▐
+                        │     items.find((i) => i.id              11    let sum = 0;               ▐
+                        │     === line.id);                    ▁  12    for (const line of lines) {▐
+                        │     if (item) {                13       13      const product =          ▐
+                        │       sum += item.price *      14               items.find((i) => i.id   ▐
+                        │       line.count;                               === line.id);            ▐
+                        │     }                          15 ▇     14      if (product) {           ▐
+                        │   }                            16       15        sum += product.price * ▐
+                        │   return coupon(sum);          17 ▇  ▁            line.count;            ▐
+                        │ }                              18 ▄     16      }                        ▐
+                        │                                      ▁  17    }                          ▐
+                        │                                         18    return                     ▐
+                        │                                    ▂          discount(coupon(sum),      ▐
+ Long lines wrap
+--- backgrounds
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+bbbbbbbbbbbbbbbbbbbbbbbbcbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+aaaaaaaaaaaaaaaaaaaaaaaacccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+aaaaaaaaaaaaaaaaaaaaaaaacccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+aaaaaaaaaaaaaaaaaaaaaaaacccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+aaaaaaaaaaaaaaaaaaaaaaaacccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd
+aaaaaaaaaaaaaaaaaaaaaaaacccccccccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeed
+ffffffffffffffffffffffffcccccccccccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeed
+aaaaaaaaaaaaaaaaaaaaaaaacghhggggggggggggggggggggggggggggggggcccccccccccccccccccccccccccccccccccccccd
+aaaaaaaaaaaaaaaaaaaaaaaacghhggggggggggggggggggggggggggggggggggcccccccccccccccccccccccccccccccccccccd
+aaaaaaaaaaaaaaaaaaaaaaaaccccccccccccccccccccccccccccccccccccgggggggggghhhhgggggggggggggggggggggggggd
+aaaaaaaaaaaaaaaaaaaaaaaaccccccccccccccccccccccccccccccccccccccgggggggghhhhgggggggggggggggggggggggggd
+aaaaaaaaaaaaaaaaaaaaaaaacgggggggggggggggggggggggggggggggggggcccccccccccccccccccccccccccccccccccccccd
+aaaaaaaaaaaaaaaaaaaaaaaacgggggggggggggggggggggggggggggggggggggcccccccccccccccccccccccccccccccccccccd
+aaaaaaaaaaaaaaaaaaaaaaaaccccccccccccccccccccccccccccccccccccgggggggggggggggggggggggggggggggggggggggd
+aaaaaaaaaaaaaaaaaaaaaaaaccccccccccccccccccccccccccccccccccccccgggggggggggggghhhhhhhhhhhhhhhhhggggggd
+aaaaaaaaaaaaaaaaaaaaaaaacggggggggggghhhhggggggggggggggggggggcccggggggggggggggggggggggggggggggggggggd
+aaaaaaaaaaaaaaaaaaaaaaaacgggggggggggggggggggggggggggggggggggggcccccccccccccccccccccccccccccccccccccd
+aaaaaaaaaaaaaaaaaaaaaaaacggggggggggggggggggggggggggggggggggggggccccccccccccccccccccccccccccccccccccd
+aaaaaaaaaaaaaaaaaaaaaaaacggggggggghhhhgggggggggggggggggggggggggggggggggggggggggghhhhhhhggggggggggggd
+aaaaaaaaaaaaaaaaaaaaaaaacgggggggggggggghhhhggggggggggggggggggggggggggggggggggggggggggggggggggggggggd
+aaaaaaaaaaaaaaaaaaaaaaaacggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggd
+aaaaaaaaaaaaaaaaaaaaaaaaccccccccccccccccccccccccccccccccccccgggggggggggggggggghhhhhhhggggggggggggggd
+aaaaaaaaaaaaaaaaaaaaaaaaccccccccccccccccccccccccccccccccccccccggggggggggggggggggggghhhhhhhgggggggggc
+aaaaaaaaaaaaaaaaaaaaaaaacgggggggggggggggggggggggggggggggggggcccggggggggggggggggggggggggggggggggggggc
+aaaaaaaaaaaaaaaaaaaaaaaaccccccccccccccccccccccccccccccccccccggcccccccccccccccccccccccccccccccccccccc
+aaaaaaaaaaaaaaaaaaaaaaaacccccccccccccccccccccccccccccccccccccggccccccccccccccccccccccccccccccccccccc
+aaaaaaaaaaaaaaaaaaaaaaaacccccccccccccccccccccccccccccccccccccggggggggggggggggggggggggggggggggggggggc
+aaaaaaaaaaaaaaaaaaaaaaaacccccccccccccccccccccccccccccccccccccggggggggggghhhhhhhhhggggggggggghhgggggc
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+--- legend
+a #2b2d30
+b #26282c
+c #1e1f22
+d #3d3f43
+e #263c2d
+f #43454a
+g #273a52
+h #3a5679
