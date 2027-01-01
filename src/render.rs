@@ -203,10 +203,8 @@ fn draw_toolbar(app: &mut App, buf: &mut Buffer) {
     app.geom.btn_next_diff = button(buf, &mut x, " ↓ ");
     x = text(buf, x, y, max.saturating_sub(x), " │ ", dim);
     app.geom.btn_prev_file = button(buf, &mut x, " ← ");
-    let pos = app
-        .current
-        .and_then(|c| app.changes.tree.order.iter().position(|&f| f == c))
-        .map_or("–".to_string(), |p| (p + 1).to_string());
+    let (pos, all) = app.place_in_files();
+    let pos = pos.map_or("–".to_string(), |p| (p + 1).to_string());
     let folder = app.shown_folder().is_some();
     let pos = match app.current {
         None => "0".into(),
@@ -218,7 +216,7 @@ fn draw_toolbar(app: &mut App, buf: &mut Buffer) {
         x,
         y,
         max.saturating_sub(x),
-        &format!("{pos}/{}", files(app.changed)),
+        &format!("{pos}/{}", files(all)),
         base,
     );
     app.geom.btn_next_file = button(buf, &mut x, " → ");
@@ -586,7 +584,9 @@ fn draw_tree(app: &mut App, buf: &mut Buffer) {
     fill(buf, header, HEADER_BG);
     fill(buf, r, PANEL_BG);
     let title = match app.shown_project() {
-        Some(p) => format!(" Project  {}", files(p.paths.len())),
+        // How many files it has is in the toolbar.
+        Some(_) if app.changed == 0 => " Project  no changes".to_string(),
+        Some(_) => format!(" Project  {} changed", app.changed),
         None if app.viewed_count() > 0 => {
             format!(" Changes  {}/{} viewed", app.viewed_count(), app.changed)
         }

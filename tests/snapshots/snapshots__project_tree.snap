@@ -2,8 +2,8 @@
 source: tests/snapshots.rs
 expression: "frame(shop(), & [], \"a\", \"160x40\")"
 ---
-  ↑  ↓  │  ← 1/7 files →  │ Contents differ                                                                           HEAD (d0b375e)  ↔  Working tree   ?  help
- Project  9 files                  │ HEAD (d0b375e)  assets/logo.bin                                 Working tree
+  ↑  ↓  │  ← 1/9 files →  │ Contents differ                                                                           HEAD (d0b375e)  ↔  Working tree   ?  help
+ Project  7 changed                │ HEAD (d0b375e)  assets/logo.bin                                 Working tree
  ▾ assets                          │
      logo.bin                      │
  ▾ docs                            │

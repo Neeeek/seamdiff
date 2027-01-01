@@ -2,8 +2,8 @@
 source: tests/snapshots.rs
 expression: "frame(shop(), & [], \"a j j j j j j ]\", \"160x40\")"
 ---
-  ↑  ↓  │  ← 5/7 files →  │ Difference 1 of 1                                                                         HEAD (d0b375e)  ↔  Working tree   ?  help
- Project  9 files                  │  NEW FILE   src/discount.ts                                                                           only in Working tree
+  ↑  ↓  │  ← 6/9 files →  │ Difference 1 of 1                                                                         HEAD (d0b375e)  ↔  Working tree   ?  help
+ Project  7 changed                │  NEW FILE   src/discount.ts                                                                           only in Working tree
  ▾ assets                          │   1  export function discount(sum: number, member: boolean): number {
      logo.bin                      │   2    return member ? sum * 0.95 : sum;
  ▾ docs                            │   3  }

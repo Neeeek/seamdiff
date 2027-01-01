@@ -29,7 +29,7 @@ use ratatui::layout::{Position, Rect};
 
 use crate::git::{self, ChangedFile, Content, FileStatus, Repo, Source, Spec};
 use crate::highlight::{self, Highlighted};
-use crate::memory::{Memory, Place};
+use crate::memory::{Memory, Panel, Place};
 use crate::model::{Block, LineMap, Side, compute_blocks};
 use crate::tree::{Tree, TreePane, tree_order};
 use crate::wrap::Rows;
@@ -384,8 +384,9 @@ pub struct App {
     /// What the review was asked for, worked out again on a reload: HEAD
     /// or a branch may have moved since. None for two files.
     pub asked: Option<Asked>,
-    /// The tree was hidden because there was one file, not by `t`.
-    pub(super) tree_hidden_for_one: bool,
+    /// The tree was shown or hidden by the reader. If not, it is hidden
+    /// while one file has changed, or none.
+    pub(super) tree_asked: bool,
     pub fetch: Fetch,
     /// What the trial merge after the last fetch found.
     pub conflicts: Option<Conflicts>,
@@ -398,6 +399,9 @@ pub struct App {
     memory_dir: Option<PathBuf>,
     memory: Option<Memory>,
     saved: Option<Place>,
+    /// The side panel as last written there, or as it was left the last
+    /// time.
+    saved_panel: Panel,
     /// Files marked as viewed, with the versions they were marked at, and
     /// those of them that are still the same.
     marks: BTreeMap<String, String>,
@@ -499,7 +503,7 @@ impl App {
             dragging_scrollbar: false,
             branch: false,
             asked: None,
-            tree_hidden_for_one: false,
+            tree_asked: false,
             fetch: Fetch::Idle,
             conflicts: None,
             fetch_on_open: false,
@@ -507,13 +511,13 @@ impl App {
             memory_dir: None,
             memory: None,
             saved: None,
+            saved_panel: Panel::default(),
             marks: BTreeMap::new(),
             viewed: HashSet::new(),
             msgs,
         };
         if app.changed <= 1 {
             app.show_tree = false;
-            app.tree_hidden_for_one = true;
         }
         app
     }
@@ -753,32 +757,27 @@ impl App {
         self.files = files;
         self.changed = self.files.len();
         self.by_path = index_paths(&self.files);
+        let closed = self.changes.tree.folders(|n| !n.expanded);
         self.changes = TreePane {
             tree: Tree::build(&self.files),
             ..std::mem::take(&mut self.changes)
         };
+        self.changes.tree.close(&closed);
         self.reload_project();
         let rows = self.changes.tree.rows.len();
         self.changes.sel = self.changes.sel.min(rows.saturating_sub(1));
         self.current = None;
         self.mark = None;
         // The same file, changed or not, if it is still there.
-        let kept = keep.filter(|p| {
-            self.by_path.contains_key(p)
-                || self
-                    .project
-                    .as_ref()
-                    .is_some_and(|pr| pr.paths.binary_search(p).is_ok())
-        });
-        if let Some(p) = &kept {
-            self.open_path(p);
+        if let Some(p) = keep.and_then(|p| self.now_at(&p)) {
+            self.open_path(&p);
             // Stay where the reader was.
-            self.scroll_to(master, top);
+            self.scroll_to(self.single().unwrap_or(master), top);
         } else if let Some(&first) = self.changes.tree.order.first() {
             self.open(first);
         }
-        if let Some(dir) = folder {
-            self.select_folder(&dir);
+        if !folder.is_some_and(|dir| self.select_folder(&dir)) {
+            self.keep_file_on_screen();
         }
         // The finder holds places in the list of files, and the search
         // lines of files: both changed.
@@ -791,9 +790,8 @@ impl App {
         if let Some(s) = &mut self.last_search {
             s.forget();
         }
-        if self.tree_hidden_for_one && self.changed > 1 {
+        if !self.tree_asked && !self.show_tree && self.changed > 1 {
             self.show_tree = true;
-            self.tree_hidden_for_one = false;
             self.relayout();
         }
         let mut msg = reload_message(&before, &self.files[..self.changed]);
@@ -1163,8 +1161,12 @@ impl App {
         }
     }
 
-    /// Opens the next / previous file in tree order.
+    /// Opens the next / previous file of the tree on screen; of the changes
+    /// when there is none.
     pub fn step_file(&mut self, dir: isize) {
+        if self.goes_through_project() {
+            return self.step_in_project(dir);
+        }
         match self.files_from_here(dir).first() {
             Some(&idx) => self.open(idx),
             None => self.say_no_more(dir),
@@ -1212,13 +1214,23 @@ impl App {
 
     fn say_no_more(&mut self, dir: isize) {
         if self.changes.tree.order.is_empty() {
-            return;
+            return self.say("No changes");
         }
-        self.say(if dir > 0 {
-            "Last difference in the last file"
-        } else {
-            "First difference"
-        });
+        let on_change = self.current.is_some_and(|i| i < self.changed);
+        if on_change && self.shown_folder().is_none() {
+            return self.say(if dir > 0 {
+                "Last difference in the last file"
+            } else {
+                "First difference"
+            });
+        }
+        // From a file or a folder without changes: they are the other way.
+        let (here, there) = match dir > 0 {
+            true => ("below", "above"),
+            false => ("above", "below"),
+        };
+        let n = crate::render::files(self.files_from_here(-dir).len());
+        self.say(format!("No changes {here}, {n} with changes {there}"));
     }
 
     // ------------------------------------------------------------------

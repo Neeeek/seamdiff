@@ -250,6 +250,25 @@ impl Tree {
             .collect()
     }
 
+    /// The paths of the folders that are as `wanted`, top to bottom.
+    pub fn folders(&self, wanted: impl Fn(&Node) -> bool) -> Vec<String> {
+        self.nodes
+            .iter()
+            .filter(|n| n.file.is_none() && wanted(n))
+            .map(|n| n.path.clone())
+            .collect()
+    }
+
+    /// Closes the folders at the paths `dirs`, those that are there.
+    pub fn close(&mut self, dirs: &[String]) {
+        for n in &mut self.nodes {
+            if n.file.is_none() && dirs.contains(&n.path) {
+                n.expanded = false;
+            }
+        }
+        self.refresh();
+    }
+
     fn collect_files(&self, id: usize, out: &mut Vec<usize>) {
         let n = &self.nodes[id];
         if let Some(f) = n.file {

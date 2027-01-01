@@ -2,8 +2,8 @@
 source: tests/snapshots.rs
 expression: "frame(shop(), & [], \"a G [\", \"160x40\")"
 ---
-  ↑  ↓  │  ← 7/7 files →  │ Difference 1 of 1                                                                         HEAD (d0b375e)  ↔  Working tree   ?  help
- Project  9 files                  │  NEW FILE (untracked)   src/validate.ts                                                               only in Working tree
+  ↑  ↓  │  ← 8/9 files →  │ Difference 1 of 1                                                                         HEAD (d0b375e)  ↔  Working tree   ?  help
+ Project  7 changed                │  NEW FILE (untracked)   src/validate.ts                                                               only in Working tree
  ▾ assets                          │   1  export function valid(count: number): boolean {
      logo.bin                      │   2    return count > 0 && count < 100;
  ▾ docs                            │   3  }

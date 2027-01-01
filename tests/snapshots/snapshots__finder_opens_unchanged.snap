@@ -2,8 +2,8 @@
 source: tests/snapshots.rs
 expression: "frame(shop(), & [], \"o r e a d enter\", \"160x40\")"
 ---
-  ↑  ↓  │  ← –/7 files →  │ Unchanged                                                                                 HEAD (d0b375e)  ↔  Working tree   ?  help
- Project  9 files                  │▎ README.md                                                                                                    Working tree
+  ↑  ↓  │  ← 9/9 files →  │ Unchanged                                                                                 HEAD (d0b375e)  ↔  Working tree   ?  help
+ Project  7 changed                │▎ README.md                                                                                                    Working tree
  ▾ assets                          │   1  # Shop
      logo.bin                      │   2
  ▾ docs                            │   3  A small shop.

@@ -182,7 +182,7 @@ impl App {
             }
             KeyCode::Char('t') => {
                 self.show_tree = !self.show_tree;
-                self.tree_hidden_for_one = false;
+                self.tree_asked = true;
                 self.relayout();
                 if !self.tree_width_visible() {
                     self.focus_diff();

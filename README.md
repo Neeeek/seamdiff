@@ -345,7 +345,7 @@ seamdiff -h               # all of it
 | -------------------------- | --------------------------------------- |
 | `n` `F7` `Alt+↓`           | next difference, then the next file     |
 | `N` `p` `Shift+F7` `Alt+↑` | previous difference                     |
-| `]` `[` `Alt+→` `Alt+←`    | next / previous file                    |
+| `]` `[` `Alt+→` `Alt+←`    | next / previous file of the tree        |
 | `j` `k` `↑` `↓`            | scroll a line                           |
 | `Space` `PgDn` `PgUp`      | scroll a page                           |
 | `d` `u` `Ctrl+D` `Ctrl+U`  | half a page                             |
@@ -370,12 +370,16 @@ A review opens with the keys going to the tree (`focus=diff` in
 [`config.env`](#in-herdr) or `--focus diff` starts in the diff instead).
 
 A review closed and opened again goes back to where you left it: the file, the
-line and whether the keys went to the tree or the diff. Every repository, branch
-and comparison (`--staged`, `--branch`, revisions) has a place of its own. If
-lines were added or removed meanwhile, the line is found by its text; if the
-file is no longer in the review, it starts from the first one. A focus given
-with `--focus` wins over the one remembered; `focus` in `config.env` is for
-reviews not opened before. Two files (`--files`) are not remembered.
+line, whether the keys went to the tree or the diff, and the tree itself, that
+of every file or of the changes, shown or hidden, with the same folders open.
+Every repository, branch and comparison (`--staged`, `--branch`, revisions) has
+a place of its own. If lines were added or removed meanwhile, the line is found
+by its text. The file is the same one even if it has no changes any more, or
+never had: the status bar then says how many files do, and `n` and `N` go to
+them. A file moved by the changes is followed to its new path; if it is no
+longer there, the review starts from the first change. A focus given with
+`--focus` wins over the one remembered; `focus` in `config.env` is for reviews
+not opened before. Two files (`--files`) are not remembered.
 
 In a branch review (`--branch`), `v` marks the file on screen as viewed and
 goes to the next one that is not; on a marked file it takes the mark off. The
@@ -391,7 +395,7 @@ opened are marked as they are at that moment. When all of them are marked, the
 folder has a `✓` after its name and `v` takes the marks off.
 
 `n` and `N` pass by the viewed files, to the next one that is not, until all
-are viewed; `]` and `[` go through every file.
+are viewed; `]` and `[` go through every file of the tree on screen.
 
 In the tree, `j` and `k` choose a file, which opens at once, `h` and `l` (or
 `Space`) close and open a folder, and `Enter` goes to the diff. With a folder
@@ -404,7 +408,10 @@ under review (the working tree, the index or a revision): the files git
 tracks and, in the working tree, the untracked ones it does not ignore. The
 folders with changes start open and are colored, the changed files keep their
 colors. Any file opens from it: an unchanged one is shown alone, to be read.
-`]` and `[` still go through the changed files only, from the nearest one.
+`]` and `[` go through the files of the tree on screen: every file in this one,
+the changed ones in the other or with the tree hidden. `n` and `N` always go
+through the changes, from an unchanged file to the nearest one that way. With
+the tree hidden, `a` shows this one.
 
 `o` (or `Ctrl+P`) finds a file of the project by name: type a few letters of
 it, in order (`crt` finds `src/cart.ts`); the best matches come first, those
@@ -486,9 +493,10 @@ came from somewhere else.
   up after a minute. It does use the remote and the credentials setup from the
   repository's `.git/config`, so leave `fetch=true` off if you open reviews of
   repositories you do not trust.
-- Where you left a review, and the files you marked as viewed, are kept outside the repository, in
-  `~/.local/state/seamdiff` (or under `XDG_STATE_HOME`), for 90 days: paths,
-  line numbers and hashes, not the text of your files.
+- Where you left a review, how its file tree was, and the files you marked as
+  viewed, are kept outside the repository, in `~/.local/state/seamdiff` (or
+  under `XDG_STATE_HOME`), for 90 days: paths, line numbers and hashes, not the
+  text of your files.
 - One exception, as with `git diff`: in a partial clone (`--filter`), git
   fetches the files you open that it does not have yet (the changed ones
   first), from the remote in `.git/config`. The text search (`/`) never does,
