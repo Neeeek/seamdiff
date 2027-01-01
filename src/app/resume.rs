@@ -1,10 +1,12 @@
 //! Going back to where a review was left the last time.
 
 use std::path::PathBuf;
+use std::time::Duration;
 
-use super::App;
-use crate::git::FileStatus;
-use crate::memory::{Memory, Place, hash};
+use super::{App, Focus, TreeMode};
+use crate::git::{ChangedFile, FileStatus};
+use crate::memory::{Memory, Panel, Place, hash};
+use crate::render::files;
 
 impl App {
     /// Remembers this review in `dir`. Two files (`--files`) are not.
@@ -37,8 +39,9 @@ impl App {
             if self.branch {
                 self.marks = memory.marks();
             }
-            self.memory = Some(memory);
             self.saved = None;
+            self.saved_panel = memory.panel().unwrap_or_default();
+            self.memory = Some(memory);
         }
     }
 
@@ -61,59 +64,156 @@ impl App {
         })
     }
 
-    /// Whether the place is another than the one last saved.
+    /// How the side panel is now.
+    fn panel(&self) -> Panel {
+        let was = &self.saved_panel;
+        let (project_open, project_closed) = match &self.project {
+            Some(p) => (
+                p.pane.tree.folders(|n| n.expanded && !n.marked),
+                p.pane.tree.folders(|n| !n.expanded && n.marked),
+            ),
+            // Not listed this time.
+            None => (was.project_open.clone(), was.project_closed.clone()),
+        };
+        Panel {
+            project: self.mode == TreeMode::Project,
+            shown: self.tree_asked.then_some(self.show_tree),
+            closed: self.changes.tree.folders(|n| !n.expanded),
+            project_open,
+            project_closed,
+        }
+    }
+
+    /// Whether the place, or how the side panel is, differs from what was
+    /// last saved.
     pub fn has_moved(&self) -> bool {
-        self.memory.is_some()
-            && self
-                .place()
-                .is_some_and(|p| self.saved.as_ref() != Some(&p))
+        self.memory.is_some() && (self.new_place().is_some() || self.panel() != self.saved_panel)
+    }
+
+    /// The place, if it is another than the one last saved.
+    fn new_place(&self) -> Option<Place> {
+        self.place().filter(|p| self.saved.as_ref() != Some(p))
     }
 
     pub fn save_place(&mut self) {
-        if self.has_moved()
-            && let (Some(m), Some(p)) = (&self.memory, self.place())
-        {
+        let Some(m) = &self.memory else { return };
+        if let Some(p) = self.new_place() {
             m.save(&p);
             self.saved = Some(p);
         }
+        let panel = self.panel();
+        if panel != self.saved_panel {
+            m.save_panel(&panel);
+            self.saved_panel = panel;
+        }
     }
 
-    /// Goes to where the review was left, once it has started. A file that
-    /// is no longer there leaves it at the first one.
+    /// Goes to where the review was left, once it has started: the same
+    /// file, whether or not it still has changes, and the same tree. A file
+    /// that is no longer there leaves it at the first one.
     pub fn resume(&mut self) {
-        let Some(p) = self.memory.as_ref().and_then(Memory::load) else {
+        let Some(m) = &self.memory else { return };
+        let (place, panel) = (m.load(), m.panel());
+        let start = self.place();
+        let project = match &panel {
+            Some(p) => p.project,
+            // Left by a version that did not keep the panel.
+            None => place.as_ref().is_some_and(|p| p.unchanged),
+        };
+        self.restore_panel(project);
+        // Only then the file in the tree, whichever it is now: the one the
+        // review started with would open its folders.
+        let there = place.as_ref().is_some_and(|p| self.go_to(p));
+        self.reveal_current();
+        let Some(p) = place else {
+            if project && !self.focus_asked {
+                self.focus = Focus::Tree;
+            }
             return;
         };
-        let start = self.place();
-        if self.go_to(&p)
-            && self.place().map(|now| (now.path, now.top)) != start.map(|s| (s.path, s.top))
-        {
-            let mut msg = format!("Back where you left off: {}", p.path);
+        if there && self.place().map(|now| (now.path, now.top)) != start.map(|s| (s.path, s.top)) {
             // Said on opening, just before.
-            if let Some(said) = self.flash.take() {
-                msg = format!("{said}. {msg}");
-            }
-            self.say(msg);
+            let before = self.flash.take().map(|said| format!("{said}. "));
+            let msg = before.unwrap_or_default() + &self.back_at(&p.path);
+            self.say_for(msg, Duration::from_secs(4));
         }
         if !self.focus_asked {
             self.focus = p.focus;
+            self.keep_file_on_screen();
         }
     }
 
-    fn go_to(&mut self, p: &Place) -> bool {
-        let is_there = self.by_path.contains_key(&p.path)
-            || p.unchanged
-                && self.load_project()
-                && self
-                    .project
-                    .as_ref()
-                    .is_some_and(|pr| pr.paths.binary_search(&p.path).is_ok());
-        if !is_there {
-            return false;
+    /// Says which file is on screen again, last seen at `path`, and that
+    /// there are changes when it has none.
+    fn back_at(&self, path: &str) -> String {
+        let Some(f) = self.file() else {
+            return String::new();
+        };
+        let mut msg = format!("Back where you left off: {}", f.path);
+        if f.path != path {
+            msg += &format!(", moved from {path}");
         }
-        let focus = self.focus;
-        self.show_file(&p.path);
-        self.focus = focus;
+        if f.status == FileStatus::Unchanged && self.changed > 0 {
+            let it = if self.changed == 1 { "it" } else { "them" };
+            msg += &format!(". {} changed: n and N go to {it}", files(self.changed));
+        }
+        msg
+    }
+
+    /// Shows the side panel as it was left, with the tree of every file if
+    /// `project`.
+    fn restore_panel(&mut self, project: bool) {
+        let closed = std::mem::take(&mut self.saved_panel.closed);
+        self.changes.tree.close(&closed);
+        self.saved_panel.closed = closed;
+        if project && self.load_project() {
+            self.mode = TreeMode::Project;
+        }
+        // The tree of the changes has nothing to show when there are none.
+        let empty = self.mode == TreeMode::Changes && self.changed == 0;
+        if let Some(shown) = self.saved_panel.shown.filter(|shown| !(*shown && empty)) {
+            self.show_tree = shown;
+            self.tree_asked = true;
+        }
+        self.relayout();
+    }
+
+    /// Gives the keys to the diff when the tree on screen does not have the
+    /// file, one without changes in the tree of the changes: with the keys
+    /// there, the screen would be about what is selected in it.
+    pub(super) fn keep_file_on_screen(&mut self) {
+        if self.mode == TreeMode::Changes
+            && self
+                .file()
+                .is_some_and(|f| f.status == FileStatus::Unchanged)
+        {
+            self.focus = Focus::Diff;
+        }
+    }
+
+    /// Where the file seen at `path` is now: there, with changes or
+    /// without, or where one of the changes moved it.
+    pub(super) fn now_at(&mut self, path: &str) -> Option<String> {
+        if self.by_path.contains_key(path) {
+            return Some(path.to_string());
+        }
+        let moved = |f: &&ChangedFile| f.status == FileStatus::Renamed && f.old_path == path;
+        if let Some(f) = self.files[..self.changed].iter().find(moved) {
+            return Some(f.path.clone());
+        }
+        let there = self.load_project()
+            && self
+                .project
+                .as_ref()
+                .is_some_and(|p| p.paths.binary_search_by(|p| p.as_str().cmp(path)).is_ok());
+        there.then(|| path.to_string())
+    }
+
+    fn go_to(&mut self, p: &Place) -> bool {
+        let Some(path) = self.now_at(&p.path) else {
+            return false;
+        };
+        self.open_path(&path);
         let side = self.single().unwrap_or(p.side);
         let Some(line) = self.view().map(|v| p.top_in(v.lines(side))) else {
             return false;

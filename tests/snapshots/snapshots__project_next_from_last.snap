@@ -2,8 +2,8 @@
 source: tests/snapshots.rs
 expression: "frame(shop(), & [], \"a G ]\", \"160x40\")"
 ---
-  ↑  ↓  │  ← –/7 files →  │ Unchanged                                                                                 HEAD (d0b375e)  ↔  Working tree   ?  help
- Project  9 files                  │  README.md                                                                                                    Working tree
+  ↑  ↓  │  ← 9/9 files →  │ Unchanged                                                                                 HEAD (d0b375e)  ↔  Working tree   ?  help
+ Project  7 changed                │  README.md                                                                                                    Working tree
  ▾ assets                          │   1  # Shop
      logo.bin                      │   2
  ▾ docs                            │   3  A small shop.
@@ -41,7 +41,7 @@ expression: "frame(shop(), & [], \"a G ]\", \"160x40\")"
                                    │
                                    │
                                    │
- Last difference in the last file                                                 n/N change   ]/[ file   a all files   o find   / search   ? all keys   q quit
+ The last file of the project                                                     n/N change   ]/[ file   a all files   o find   / search   ? all keys   q quit
 --- backgrounds
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbcbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb

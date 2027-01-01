@@ -6,6 +6,32 @@ Notable changes to SeamDiff. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A review opens with its file tree as it was left: that of every file or of
+  the changes, shown or hidden, with the same folders open.
+- Opened on a file without changes while others have them, a review says how
+  many, and that `n` and `N` go to them.
+
+### Changed
+
+- A review opens, and reloads, on the file it was left at even if that one has
+  no changes any more, for example once it is committed. A file moved by the
+  changes is followed to its new path.
+- `]` and `[` go through the files of the tree on screen: every file of the
+  project in the tree of every file (`a`), the changed ones in the other or
+  with the tree hidden. The toolbar counts the same files, and the header of
+  the tree of every file says how many have changed.
+- A reload keeps the folders closed in the tree of the changes.
+- `n` and `N` with no changes that way from an unchanged file say that they
+  are the other way.
+
+### Fixed
+
+- `a` with the tree hidden shows the tree of every file. After a file without
+  changes was opened, by going back to it or from `o` or `/`, it showed an
+  empty tree of the changes.
+
 ## [0.10.1] - 2026-12-27
 
 ### Added

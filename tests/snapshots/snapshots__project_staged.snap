@@ -2,8 +2,8 @@
 source: tests/snapshots.rs
 expression: "frame(shop(), & [\"--staged\"], \"a\", \"160x40\")"
 ---
-  ↑  ↓  │  ← 1/2 files →  │ Difference 1 of 2                                                                               HEAD (d0b375e)  ↔  Staged   ?  help
- Project  8 files                  │ HEAD (d0b375e)  docs/delivery.md                                Staged
+  ↑  ↓  │  ← 2/8 files →  │ Difference 1 of 2                                                                               HEAD (d0b375e)  ↔  Staged   ?  help
+ Project  2 changed                │ HEAD (d0b375e)  docs/delivery.md                                Staged
  ▸ assets                          │ # Delivery                                             1          1  # Delivery
  ▾ docs                            │                                                        2          2
      delivery.md                   │ Orders ship within two days.                           3          3  Orders ship within one day.

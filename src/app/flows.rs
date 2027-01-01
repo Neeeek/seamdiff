@@ -15,7 +15,7 @@ use ratatui::crossterm::event::{
 };
 use ratatui::layout::Rect;
 
-use super::{App, Focus, Msg, Overlay};
+use super::{App, Focus, Msg, Overlay, TreeMode};
 use crate::git::{GREP_MAX, Repo, Source};
 
 fn git(dir: &Path, args: &[&str]) {
@@ -890,10 +890,14 @@ fn back_where_it_was_left() {
     assert!(app.has_moved());
     git(&dir, &["switch", "-q", "main"]);
 
-    // The file is no longer among the changes: the first one.
+    // The file is no longer among the changes: the same one all the same.
     git(&dir, &["commit", "-q", "-m", "B", "b.txt"]);
     let (mut app, _rx) = open(false);
-    assert_eq!((at(&app).0.as_str(), app.flash.is_some()), ("a.txt", false));
+    assert_eq!(at(&app).0, "b.txt");
+    assert_eq!(
+        app.flash.as_deref(),
+        Some("Back where you left off: b.txt. 1 file changed: n and N go to it")
+    );
 
     // An unchanged file read from the project tree is gone back to as well.
     app.show_file("c.txt");
@@ -905,6 +909,280 @@ fn back_where_it_was_left() {
     git(&dir, &["commit", "-qam", "Rest"]);
     let (app, _rx) = open(false);
     assert!(app.file().is_none());
+}
+
+/// A review of `dir` opened as it was left, remembered in `state`.
+fn reopened(dir: &Path, state: &Path) -> (App, Receiver<Msg>) {
+    let (mut app, rx) = review(dir);
+    app.focus = Focus::Tree;
+    app.remember_in(Some(state.to_path_buf()));
+    app.resume();
+    (app, rx)
+}
+
+/// The side panel: its tree and whether it is on screen.
+fn panel(app: &App) -> (TreeMode, bool) {
+    (app.mode, app.tree_width_visible())
+}
+
+/// The file tree comes back as it was left, with or without changes, and so
+/// do the folders open in it.
+#[test]
+fn the_tree_as_it_was_left() {
+    let dir = repo(&[
+        ("docs/one.txt", "1\n"),
+        ("lib/two.txt", "2\n"),
+        ("src/a.txt", "a\n"),
+        ("src/b.txt", "b\n"),
+    ]);
+    let state = Temp(dir.with_extension("state"));
+    let open = || reopened(&dir, &state);
+    let folders = |app: &App| app.pane().tree.folders(|n| n.expanded);
+
+    // Opened and closed again, a review without changes leaves no trace.
+    let (mut app, _rx) = open();
+    assert_eq!(panel(&app), (TreeMode::Changes, false));
+    assert!(!app.has_moved());
+
+    // The tree of every file, before any was opened.
+    keys(&mut app, "a");
+    assert!(app.has_moved());
+    app.save_place();
+    assert!(!app.has_moved());
+    let (mut app, _rx) = open();
+    assert_eq!(panel(&app), (TreeMode::Project, true));
+    assert_eq!((app.focused(), app.file().is_none()), (Focus::Tree, true));
+
+    // A file read in it; `a` goes to the changes only from a tree on screen.
+    assert!(app.select_folder("lib"));
+    keys(&mut app, "lj");
+    assert_eq!(on(&app), "lib/two.txt");
+    app.save_place();
+    let (mut app, _rx) = open();
+    assert_eq!(
+        (on(&app).as_str(), app.focused()),
+        ("lib/two.txt", Focus::Tree)
+    );
+    assert_eq!(panel(&app), (TreeMode::Project, true));
+    assert_eq!(folders(&app), ["lib"]);
+    keys(&mut app, "ta");
+    assert_eq!(panel(&app), (TreeMode::Project, true));
+    keys(&mut app, "a");
+    assert_eq!(panel(&app), (TreeMode::Changes, true));
+    keys(&mut app, "at");
+    app.save_place();
+    let (mut app, _rx) = open();
+    assert_eq!(panel(&app), (TreeMode::Project, false));
+    keys(&mut app, "a");
+    assert_eq!(panel(&app), (TreeMode::Project, true));
+    app.save_place();
+
+    // Changes came: the same file and tree, and the folder with them opens.
+    fs::write(dir.join("src/a.txt"), "changed\n").unwrap();
+    fs::write(dir.join("src/b.txt"), "changed\n").unwrap();
+    let (mut app, _rx) = open();
+    assert_eq!(on(&app), "lib/two.txt");
+    assert_eq!(panel(&app), (TreeMode::Project, true));
+    assert_eq!(folders(&app), ["lib", "src"]);
+    let said = app.flash.clone().unwrap();
+    assert!(
+        said.ends_with("2 files changed: n and N go to them"),
+        "{said}"
+    );
+    // Closed by hand, it stays so, and in the tree of the changes too.
+    assert!(app.select_folder("src"));
+    keys(&mut app, "h");
+    app.show_file("lib/two.txt");
+    app.save_place();
+    let (mut app, _rx) = open();
+    assert_eq!(folders(&app), ["lib"]);
+    keys(&mut app, "a");
+    assert_eq!(
+        (app.mode, folders(&app)),
+        (TreeMode::Changes, vec!["src".into()])
+    );
+    keys(&mut app, "f");
+    assert!(app.select_folder("src"));
+    keys(&mut app, "h");
+    app.save_place();
+    let (mut app, _rx) = open();
+    assert_eq!((app.mode, folders(&app).len()), (TreeMode::Changes, 0));
+    // A project not listed this time keeps its folders.
+    app.reload().unwrap();
+    assert_eq!((app.mode, folders(&app).len()), (TreeMode::Changes, 0));
+    keys(&mut app, "a");
+    assert_eq!(folders(&app), ["lib"]);
+
+    // The file changed itself: its comparison, in the same tree.
+    app.save_place();
+    fs::write(dir.join("lib/two.txt"), "changed\n").unwrap();
+    let (app, _rx) = open();
+    assert_eq!((on(&app).as_str(), app.block_count()), ("lib/two.txt", 1));
+    assert_eq!(panel(&app), (TreeMode::Project, true));
+}
+
+/// A tree of the changes with none left is not shown, even if it was.
+#[test]
+fn no_empty_tree_of_changes() {
+    let dir = repo(&[("a.txt", "a\n"), ("b.txt", "b\n")]);
+    let state = Temp(dir.with_extension("state"));
+    fs::write(dir.join("a.txt"), "changed\n").unwrap();
+    let (mut app, _rx) = reopened(&dir, &state);
+    assert_eq!(panel(&app), (TreeMode::Changes, false));
+    keys(&mut app, "t");
+    app.save_place();
+    let (app, _rx) = reopened(&dir, &state);
+    assert_eq!(panel(&app), (TreeMode::Changes, true));
+    git(&dir, &["commit", "-qam", "A"]);
+    let (app, _rx) = reopened(&dir, &state);
+    assert_eq!(panel(&app), (TreeMode::Changes, false));
+    assert_eq!(on(&app), "a.txt");
+}
+
+/// The file on screen stays when it is committed, opened again or reloaded,
+/// and is followed where a change moved it. One that is gone leaves the
+/// first change, or nothing.
+#[test]
+fn the_same_file_wherever_it_is() {
+    let text: String = (0..30).map(|i| format!("line {i} of it\n")).collect();
+    let dir = repo(&[
+        ("a/a.txt", "a\n"),
+        ("b.txt", &text),
+        ("c.txt", "c\n"),
+        ("d.txt", "d\n"),
+    ]);
+    let state = Temp(dir.with_extension("state"));
+    for (path, was) in [("a/a.txt", "a\n"), ("b.txt", &text), ("d.txt", "d\n")] {
+        fs::write(dir.join(path), format!("{was}more\n")).unwrap();
+    }
+    let (mut left, _rx1) = reopened(&dir, &state);
+    left.show_file("b.txt");
+    left.focus = Focus::Tree;
+    left.save_place();
+
+    // Committed. The tree of the changes does not have it, so the keys go
+    // to the diff: a folder would be on screen in its place.
+    git(&dir, &["commit", "-q", "-m", "B", "b.txt"]);
+    let (app, _rx2) = reopened(&dir, &state);
+    left.reload().unwrap();
+    for app in [&app, &left] {
+        assert_eq!((on(app).as_str(), app.block_count()), ("b.txt", 0));
+        assert_eq!(panel(app), (TreeMode::Changes, true));
+        assert_eq!((app.focused(), app.shown_folder()), (Focus::Diff, None));
+    }
+
+    // Moved.
+    git(&dir, &["mv", "b.txt", "moved.txt"]);
+    let (mut app, _rx3) = reopened(&dir, &state);
+    left.reload().unwrap();
+    assert_eq!(
+        (on(&app), on(&left)),
+        ("moved.txt".into(), "moved.txt".into())
+    );
+    assert_eq!(
+        app.flash.as_deref(),
+        Some("Back where you left off: moved.txt, moved from b.txt")
+    );
+    app.save_place();
+
+    // Deleted: shown as such, until that is committed.
+    git(&dir, &["commit", "-qam", "Move"]);
+    fs::write(dir.join("c.txt"), "changed\n").unwrap();
+    fs::remove_file(dir.join("moved.txt")).unwrap();
+    let (app, _rx4) = reopened(&dir, &state);
+    assert_eq!(
+        (on(&app), app.single()),
+        ("moved.txt".into(), Some(crate::model::Side::Left))
+    );
+    git(&dir, &["commit", "-q", "-m", "Gone", "moved.txt"]);
+    let (app, _rx5) = reopened(&dir, &state);
+    assert_eq!((on(&app).as_str(), app.flash.is_some()), ("c.txt", false));
+    git(&dir, &["commit", "-qam", "C"]);
+    let (app, _rx6) = reopened(&dir, &state);
+    assert!(app.file().is_none());
+}
+
+/// `]` and `[` go through the files of the tree on screen, `n` and `N`
+/// through the changes whichever it is.
+#[test]
+fn files_of_the_tree_on_screen() {
+    let names = ["a.txt", "b.txt", "c.txt", "d.txt", "lib/e.txt", "lib/f.txt"];
+    let files: Vec<(&str, &str)> = names.iter().map(|n| (*n, "text\n")).collect();
+    let dir = repo(&files);
+    for changed in ["b.txt", "d.txt"] {
+        fs::write(dir.join(changed), "changed\n").unwrap();
+    }
+    let (mut app, _rx) = review(&dir);
+    let from = |app: &mut App, path: &str, press: &str| {
+        app.show_file(path);
+        keys(app, press);
+        on(app)
+    };
+
+    // Every file: folders come first.
+    app.show_file("a.txt");
+    assert_eq!(panel(&app), (TreeMode::Project, true));
+    assert_eq!(from(&mut app, "b.txt", "]"), "c.txt");
+    assert!(draw(&mut app).contains("5/6 files"));
+    assert!(draw(&mut app).contains("Project  2 changed"));
+    assert_eq!(from(&mut app, "b.txt", "["), "a.txt");
+    assert_eq!(from(&mut app, "b.txt", "n"), "d.txt");
+    assert_eq!(from(&mut app, "c.txt", "n"), "d.txt");
+    assert_eq!(from(&mut app, "c.txt", "N"), "b.txt");
+    // Into a closed folder, and out of a selected one.
+    assert_eq!(from(&mut app, "a.txt", "["), "lib/f.txt");
+    assert_eq!(from(&mut app, "lib/f.txt", "]"), "a.txt");
+    for (press, path) in [("]", "lib/e.txt"), ("[", "lib/e.txt")] {
+        app.show_file("lib/e.txt");
+        app.focus = Focus::Tree;
+        assert!(app.select_folder("lib"));
+        keys(&mut app, press);
+        assert_eq!(on(&app), path);
+    }
+    assert_eq!(app.flash.as_deref(), Some("The first file of the project"));
+    assert_eq!(from(&mut app, "d.txt", "]"), "d.txt");
+    assert_eq!(app.flash.as_deref(), Some("The last file of the project"));
+    // No changes that way: says where they are.
+    assert_eq!(from(&mut app, "a.txt", "N"), "a.txt");
+    assert_eq!(
+        app.flash.as_deref(),
+        Some("No changes above, 2 files with changes below")
+    );
+
+    // Without the tree, and in that of the changes: those only.
+    keys(&mut app, "t");
+    assert_eq!(from(&mut app, "b.txt", "]"), "d.txt");
+    assert_eq!(from(&mut app, "c.txt", "["), "b.txt");
+    assert!(draw(&mut app).contains("1/2 files"));
+    keys(&mut app, "aa");
+    assert_eq!(panel(&app), (TreeMode::Changes, true));
+    assert_eq!(from(&mut app, "b.txt", "]"), "d.txt");
+
+    // Nothing has changed at all.
+    git(&dir, &["commit", "-qam", "All"]);
+    app.reload().unwrap();
+    keys(&mut app, "n");
+    assert_eq!(app.flash.as_deref(), Some("No changes"));
+}
+
+/// `a` after a file found by name, in a review that hides the tree: the
+/// tree of every file, not the empty one of the changes.
+#[test]
+fn every_file_from_a_hidden_tree() {
+    let dir = repo(&[("a.txt", "a\n"), ("b.txt", "b\n")]);
+    let (mut app, _rx) = review(&dir);
+    keys(&mut app, "ob⏎");
+    assert_eq!((on(&app).as_str(), app.show_tree), ("b.txt", false));
+    keys(&mut app, "a");
+    assert_eq!(panel(&app), (TreeMode::Project, true));
+    assert_eq!(
+        app.leaf_path(
+            app.pane().tree.nodes[app.pane().tree.rows[app.pane().sel]]
+                .file
+                .unwrap()
+        ),
+        "b.txt"
+    );
 }
 
 /// A file of long lines, one changed, and as many short ones after it.

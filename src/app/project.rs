@@ -4,6 +4,7 @@
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
+use super::folder::is_in;
 use super::{App, Focus};
 use crate::git::{ChangedFile, FileStatus};
 use crate::tree::{Tree, TreePane, tree_order};
@@ -27,6 +28,15 @@ pub struct Project {
     pub pane: TreePane,
 }
 
+impl Project {
+    /// Where the first path that is `wanted` stands in the tree, from 0,
+    /// counting the files only.
+    fn place_of(&self, wanted: impl Fn(&str) -> bool) -> Option<usize> {
+        let order = &self.pane.tree.order;
+        order.iter().position(|&i| wanted(&self.paths[i]))
+    }
+}
+
 /// The folders above `path`: `a`, `a/b` for `a/b/c.txt`.
 fn ancestors(path: &str) -> impl Iterator<Item = &str> {
     path.match_indices('/').map(move |(i, _)| &path[..i])
@@ -34,13 +44,9 @@ fn ancestors(path: &str) -> impl Iterator<Item = &str> {
 
 impl App {
     /// The project tree of `paths` and the changed files: the folders with
-    /// changes in them are pointed out. They start open, unless `before`
-    /// (the folders an earlier tree had, and the open ones) knew the folder.
-    fn project_of(
-        &self,
-        mut paths: Vec<String>,
-        before: Option<(HashSet<String>, HashSet<String>)>,
-    ) -> Project {
+    /// changes in them are pointed out. `open`, given a folder and whether
+    /// it is one of those, says whether it starts open.
+    fn project_of(&self, mut paths: Vec<String>, open: impl Fn(&str, bool) -> bool) -> Project {
         let changed = &self.files[..self.changed];
         paths.extend(changed.iter().map(|f| f.path.clone()));
         paths.sort();
@@ -49,10 +55,7 @@ impl App {
         let tree = Tree::from_paths(
             paths.iter().map(String::as_str),
             |dir| hot.contains(dir),
-            |dir, marked| match &before {
-                Some((known, open)) if known.contains(dir) => open.contains(dir),
-                _ => marked,
-            },
+            open,
         );
         Project {
             paths,
@@ -60,7 +63,9 @@ impl App {
         }
     }
 
-    /// Lists the files of the project, once; says why when it cannot.
+    /// Lists the files of the project, once; says why when it cannot. The
+    /// folders with changes are open, and the others as they were left the
+    /// last time.
     pub(super) fn load_project(&mut self) -> bool {
         if self.project.is_some() {
             return true;
@@ -71,7 +76,13 @@ impl App {
         };
         match repo.all_files(&self.spec.right, self.spec.include_untracked) {
             Ok(paths) => {
-                self.project = Some(self.project_of(paths, None));
+                let set = |dirs: &[String]| dirs.iter().cloned().collect::<HashSet<_>>();
+                let open = set(&self.saved_panel.project_open);
+                let closed = set(&self.saved_panel.project_closed);
+                let project = self.project_of(paths, |dir, marked| {
+                    open.contains(dir) || marked && !closed.contains(dir)
+                });
+                self.project = Some(project);
                 true
             }
             Err(e) => {
@@ -90,8 +101,11 @@ impl App {
         let Some(repo) = &self.repo else { return };
         match repo.all_files(&self.spec.right, self.spec.include_untracked) {
             Ok(paths) => {
-                let before = (old.pane.tree.dirs(), old.pane.tree.open_dirs());
-                let mut p = self.project_of(paths, Some(before));
+                let (known, open) = (old.pane.tree.dirs(), old.pane.tree.open_dirs());
+                let mut p = self.project_of(paths, |dir, marked| match known.contains(dir) {
+                    true => open.contains(dir),
+                    false => marked,
+                });
                 p.pane.sel = old.pane.sel.min(p.pane.tree.rows.len().saturating_sub(1));
                 p.pane.scroll = old.pane.scroll;
                 self.project = Some(p);
@@ -104,11 +118,12 @@ impl App {
     }
 
     /// Switches the side panel between the changed files and every file of
-    /// the project, showing the panel if it was hidden.
+    /// the project. A hidden one shows the project, whichever tree it had:
+    /// nobody sees what a switch would be from.
     pub fn toggle_project(&mut self) {
         let to = match self.mode {
-            TreeMode::Changes => TreeMode::Project,
-            TreeMode::Project => TreeMode::Changes,
+            TreeMode::Project if self.show_tree => TreeMode::Changes,
+            _ => TreeMode::Project,
         };
         if to == TreeMode::Project && !self.load_project() {
             return;
@@ -116,7 +131,7 @@ impl App {
         let folder = self.shown_folder().map(str::to_string);
         self.mode = to;
         self.show_tree = true;
-        self.tree_hidden_for_one = false;
+        self.tree_asked = true;
         self.relayout();
         if !self.tree_width_visible() {
             self.focus_diff();
@@ -201,6 +216,58 @@ impl App {
             {
                 self.views.remove(&old);
             }
+        }
+    }
+
+    /// Whether `]` and `[` go through every file: while their tree is on
+    /// screen.
+    pub(super) fn goes_through_project(&self) -> bool {
+        self.tree_width_visible() && self.shown_project().is_some()
+    }
+
+    /// Which of the files `]` and `[` go through is on screen, from 0, and
+    /// how many they are.
+    pub fn place_in_files(&self) -> (Option<usize>, usize) {
+        let path = self.file().map(|f| f.path.as_str());
+        match self.shown_project().filter(|_| self.goes_through_project()) {
+            Some(p) => (
+                path.and_then(|path| p.place_of(|other| other == path)),
+                p.paths.len(),
+            ),
+            None => {
+                let order = &self.changes.tree.order;
+                let at = |current| order.iter().position(|&i| i == current);
+                (self.current.and_then(at), self.changed)
+            }
+        }
+    }
+
+    /// Opens the file after the one on screen in the tree of every file
+    /// (`dir` > 0), or the one before it. Those of a folder on screen are
+    /// after it.
+    pub(super) fn step_in_project(&mut self, dir: isize) {
+        let Some(p) = self.shown_project() else {
+            return;
+        };
+        let next = match (self.shown_folder(), self.file()) {
+            (Some(folder), _) => match p.place_of(|path| is_in(path, folder)) {
+                Some(first) if dir < 0 => first.checked_sub(1),
+                first => first,
+            },
+            (None, Some(f)) => match p.place_of(|path| path == f.path) {
+                Some(here) => here.checked_add_signed(dir),
+                None => None,
+            },
+            (None, None) => Some(0),
+        };
+        match next.and_then(|i| p.pane.tree.order.get(i)).copied() {
+            Some(leaf) => {
+                self.open_leaf(leaf);
+                // The file may have been open all along, under a folder.
+                self.reveal_current();
+            }
+            None if dir > 0 => self.say("The last file of the project"),
+            None => self.say("The first file of the project"),
         }
     }
 

@@ -2,8 +2,8 @@
 source: tests/snapshots.rs
 expression: "frame(shop(), & [], \"a j j j j j j [\", \"160x40\")"
 ---
-  ↑  ↓  │  ← 4/7 files →  │ Difference 1 of 3                                                                         HEAD (d0b375e)  ↔  Working tree   ?  help
- Project  9 files                  │ HEAD (d0b375e)  src/catalog.ts                                  Working tree
+  ↑  ↓  │  ← 4/9 files →  │ Difference 1 of 3                                                                         HEAD (d0b375e)  ↔  Working tree   ?  help
+ Project  7 changed                │ HEAD (d0b375e)  src/catalog.ts                                  Working tree
  ▾ assets                          │ // Products sold in the shop.                          1          1  // Products sold in the shop.
      logo.bin                      │                                                        2          2                                                       ▐
  ▾ docs                            │ export const items = [                                 3          3  export const items = [                               ▐

@@ -1,7 +1,8 @@
 //! What is remembered of a review from one time it is opened to the next:
-//! the place it was left at and the files marked as viewed. Each review has a small file of its own in the
-//! person's state folder; nothing is written to the repository. Text of the
-//! files is not kept, only hashes.
+//! the place it was left at, how its file tree was, and the files marked as
+//! viewed. Each review has a small file of its own in the person's state
+//! folder; nothing is written to the repository. Text of the files is not
+//! kept, only hashes.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -79,6 +80,46 @@ impl Place {
     }
 }
 
+/// How the side panel was: which tree it showed, whether it did, and the
+/// folders that are not as a tree starts with them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Panel {
+    /// The tree of every file, not that of the changes.
+    pub project: bool,
+    /// Shown or hidden by the reader; none when that was left to how many
+    /// files have changed.
+    pub shown: Option<bool>,
+    /// The folders closed in the tree of the changes, where all start open.
+    pub closed: Vec<String>,
+    /// In the tree of every file, where those with changes start open: the
+    /// others that are open, and those of them that are closed.
+    pub project_open: Vec<String>,
+    pub project_closed: Vec<String>,
+}
+
+impl Panel {
+    fn to_json(&self) -> Value {
+        json!({
+            "project": self.project,
+            "shown": self.shown,
+            "closed": self.closed,
+            "project_open": self.project_open,
+            "project_closed": self.project_closed,
+        })
+    }
+
+    fn from_json(v: &Value) -> Option<Panel> {
+        let paths = |k: &str| serde_json::from_value(v.get(k)?.clone()).ok();
+        Some(Panel {
+            project: v.get("project")?.as_bool()?,
+            shown: v.get("shown")?.as_bool(),
+            closed: paths("closed")?,
+            project_open: paths("project_open")?,
+            project_closed: paths("project_closed")?,
+        })
+    }
+}
+
 /// FNV-1a: the same in every version of the program, unlike the standard
 /// library's hasher.
 pub fn hash(text: &str) -> u64 {
@@ -117,6 +158,15 @@ impl Memory {
 
     pub fn save(&self, place: &Place) {
         self.write("place", place.to_json());
+    }
+
+    /// None as well for a review last opened before the panel was kept.
+    pub fn panel(&self) -> Option<Panel> {
+        Panel::from_json(self.read()?.get("panel")?)
+    }
+
+    pub fn save_panel(&self, panel: &Panel) {
+        self.write("panel", panel.to_json());
     }
 
     /// The files marked as viewed, each with what tells its versions (see
@@ -213,6 +263,19 @@ mod tests {
         assert_eq!(one.load(), Some(two));
         one.save(&place());
         assert_eq!((one.load(), one.marks()), (Some(place()), marks));
+        // Nor does the panel.
+        assert_eq!(one.panel(), None);
+        for shown in [None, Some(false)] {
+            let panel = Panel {
+                project: true,
+                shown,
+                closed: vec!["src".into()],
+                project_open: vec!["docs".into(), "docs/api".into()],
+                project_closed: Vec::new(),
+            };
+            one.save_panel(&panel);
+            assert_eq!((one.load(), one.panel()), (Some(place()), Some(panel)));
+        }
         assert_eq!(Memory::new(&dir, "two".into()).load(), None);
         // Another review whose name hashes alike, and a file cut short.
         let other = Memory {

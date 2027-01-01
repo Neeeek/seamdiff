@@ -136,7 +136,7 @@ shot!(project_unchanged_ignore_whitespace, [], "a G w");
 shot!(project_next_from_last, [], "a G ]");
 shot!(project_prev_from_last, [], "a G [");
 // src/coupon.ts did not change in the working tree: between catalog.ts and
-// discount.ts.
+// discount.ts. `]` and `[` go through every file here, `n` the changes.
 shot!(project_next_from_unchanged, [], "a j j j j j j ]");
 shot!(project_prev_from_unchanged, [], "a j j j j j j [");
 shot!(project_next_change_from_unchanged, [], "a G tab n");
